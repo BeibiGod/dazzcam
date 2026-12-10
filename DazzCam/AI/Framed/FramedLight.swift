@@ -247,7 +247,7 @@ extension FramedAI {
             let meanA = samples.reduce(0) { $0 + FramedAI.labA($1) } / count
             if meanA > 10 { castParts.append("magenta") } else if meanA < -10 { castParts.append("green") }
             if meanBStar > 10 { castParts.append("warm") } else if meanBStar < -10 { castParts.append("cool") }
-            let saturationMean = samples.reduce(0) { $0 + hsv($1).s } / count
+            let saturationMean = samples.reduce(0) { $0 + FramedAI.hsv($1).s } / count
             var cast: String?
             if saturationMean < 0.117 {
                 cast = castParts.isEmpty ? "neutral" : castParts.joined(separator: "+") + " (desaturated)"
@@ -377,7 +377,7 @@ extension FramedAI {
 
             let sum = scores.values.reduce(0, +)
             if sum > 0 {
-                for key in scores.keys { scores[key]! /= sum }
+                for key in Array(scores.keys) { scores[key]! /= sum }
             }
             let best = scores.max { $0.value < $1.value }
             return (best?.key ?? "unknown", best?.value ?? 0)
