@@ -92,15 +92,24 @@ enum AestheticAnalyzer {
                     abs(Double($0.angle) * 180.0 / .pi)
                 }
 
+                // Motor portado de framed_ai_core: luz medida y composicion.
+                let imagenIA = UIImage(cgImage: cg)
+                let luzIA = FramedAI.LightAnalyzer().analyze(frame: imagenIA)
+                var configComp = FramedAI.CompositionConfig()
+                configComp.showGrid = false
+                let compIA = FramedAI.CompositionAnalyzer(config: configComp).analyze(frame: imagenIA)
+
                 let resultado = calificar(
-                    luz: medidas.luz,
-                    contraste: medidas.contraste,
+                    luz: luzIA.meanBrightness,
+                    contraste: luzIA.contrast,
                     color: medidas.color,
                     calidez: medidas.calidez,
                     caras: caras,
                     objetos: objetos ?? [],
                     etiquetas: Array(etiquetas),
-                    horizonte: inclinacion
+                    horizonte: inclinacion,
+                    luzIA: luzIA,
+                    compIA: compIA
                 )
 
                 continuacion.resume(returning: resultado)
@@ -118,7 +127,9 @@ enum AestheticAnalyzer {
         caras: [VNFaceObservation],
         objetos: [VNRectangleObservation],
         etiquetas: [String],
-        horizonte: Double?
+        horizonte: Double?,
+        luzIA: FramedAI.LightInfo,
+        compIA: FramedAI.CompositionAnalysis
     ) -> Analisis {
 
         var puntos = 0
@@ -147,7 +158,9 @@ enum AestheticAnalyzer {
             puntos += 17
         }
 
-        // 4. composicion (20) usando el objeto que mas llama la atencion
+        // 4. composicion (20) usando el objeto que mas llama la atencion,
+        //    promediado con el analisis de composicion del port.
+        var puntosComposicion = 17
         if let principal = objetos.first {
             let centro = CGPoint(
                 x: principal.boundingBox.midX,
@@ -164,17 +177,17 @@ enum AestheticAnalyzer {
                 .min() ?? 1
 
             if distancia <= 0.12 {
-                puntos += 20
+                puntosComposicion = 20
             } else if distancia <= 0.22 {
-                puntos += 18
+                puntosComposicion = 18
                 consejos.append(L("Mueve el sujeto un poco para que caiga en un cruce de tercios."))
             } else {
-                puntos += 16
+                puntosComposicion = 16
                 consejos.append(L("El sujeto esta centrado: recorrelo a un tercio del cuadro."))
             }
-        } else {
-            puntos += 17
         }
+        let composicionIA = 16 + Int((compIA.overallScore * 4).rounded())
+        puntos += (puntosComposicion + composicionIA) / 2
 
         // 5. personas (10)
         if (1...2).contains(caras.count) {
@@ -201,6 +214,14 @@ enum AestheticAnalyzer {
             consejos.append(L("Hay mucha luz: baja un poco la exposicion para no quemar el cielo."))
         } else if luz < 0.20 {
             consejos.append(L("Hay poca luz: acerca o prende el flash calido."))
+        }
+
+        // 8. recortes del port (framed_ai_core): zonas quemadas o tapadas.
+        if luzIA.highlightClipping > 0.08 {
+            consejos.append(L("Hay zonas quemadas: baja la exposicion o busca otra luz."))
+        }
+        if luzIA.shadowClipping > 0.12 {
+            consejos.append(L("Hay sombras tapadas: abre la escena o levanta las sombras."))
         }
 
         if consejos.isEmpty {
