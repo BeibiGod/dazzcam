@@ -358,7 +358,7 @@ extension FramedAI {
             end = CGPoint(x: extent.midX, y: extent.midY)
         }
         _ = seed
-        let gradient = CIFilter(name: "CILinearGradient", withInputParameters: [
+        let gradient = CIFilter(name: "CILinearGradient", parameters: [
             "inputPoint0": CIVector(cgPoint: start),
             "inputPoint1": CIVector(cgPoint: end),
             "inputColor0": color,
@@ -483,8 +483,8 @@ extension FramedAI {
     /// Hough de lineas (equivalente funcional de HoughLinesP para conteo y geometria).
     static func detectLines(_ gray: GrayImage, cannyLow: Double = 50, cannyHigh: Double = 150,
                             threshold: Int = 50, minLineLength: Int = 50,
-                            maxGap: Int = 10, maxLines: Int = 12) -> [LineSegment] {
-        _ = maxGap
+                            maxLineGap: Int = 10, maxLines: Int = 12) -> [LineSegment] {
+        _ = maxLineGap
         guard gray.width > 2, gray.height > 2 else { return [] }
         let edgeMap = edges(gray, low: cannyLow, high: cannyHigh)
         let w = gray.width

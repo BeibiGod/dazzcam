@@ -147,8 +147,12 @@ extension FramedAI {
             var details: [String: Double] = ["num_lines": Double(lines.count)]
             var score = 0.0
             if !lines.isEmpty {
-                let vectors = lines.map { (x: ($0.x2 - $0.x1) / max($0.length, 1e-6),
-                                           y: ($0.y2 - $0.y1) / max($0.length, 1e-6)) }
+                var vectors: [(x: Double, y: Double)] = []
+                for line in lines {
+                    let length = max(line.length, 1e-6)
+                    vectors.append((x: (line.x2 - line.x1) / length,
+                                    y: (line.y2 - line.y1) / length))
+                }
                 let convergence = checkLineConvergence(lines, w: w, h: h)
                 let direction = checkDirectionalConsistency(vectors)
                 score = (convergence + direction) / 2

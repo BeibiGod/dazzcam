@@ -205,7 +205,7 @@ extension FramedAI {
                 let bbox = RectF(minX, minY, max(0.01, maxX - minX), max(0.01, maxY - minY))
                 let keypoints = visible.map {
                     Keypoint(x: Double($0.value.location.x), y: 1 - Double($0.value.location.y),
-                             confidence: Double($0.value.confidence), name: $0.key.rawValue)
+                             confidence: Double($0.value.confidence), name: $0.key.rawValue.rawValue)
                 }
                 let confidence = visible.map { Double($0.value.confidence) }.reduce(0, +) / Double(visible.count)
                 out.append(Detection(type: .pose, bbox: bbox, confidence: confidence, keypoints: keypoints))
@@ -231,7 +231,7 @@ extension FramedAI {
                 let bbox = RectF(minX, minY, max(0.01, maxX - minX), max(0.01, maxY - minY))
                 let keypoints = visible.map {
                     Keypoint(x: Double($0.value.location.x), y: 1 - Double($0.value.location.y),
-                             confidence: Double($0.value.confidence), name: $0.key.rawValue)
+                             confidence: Double($0.value.confidence), name: $0.key.rawValue.rawValue)
                 }
                 out.append(Detection(type: .hand, bbox: bbox, confidence: 0.8, keypoints: keypoints))
             }
