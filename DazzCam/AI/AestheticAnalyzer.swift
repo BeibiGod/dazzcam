@@ -290,23 +290,66 @@ enum AestheticAnalyzer {
     /// Guia a partir de una caja ya seguida cuadro a cuadro. La usa el
     /// rastreador en vivo: la caja se recalcula en cada frame y la
     /// instruccion cambia al instante.
+    ///
+    /// `visible` es la parte de la foto que el visor muestra (0-1). La guia
+    /// se calcula dentro de esa ventana: si se midiera sobre la foto entera,
+    /// pediria un sitio que esta fuera de cuadro o que no se puede alcanzar.
     static func guia(
         paraCaja caja: CGRect,
         esCara: Bool,
         destinoAnterior: CGPoint? = nil,
         estabaListo: Bool = false,
         grados: Double = 0,
-        ejeAnterior: Guia.Eje? = nil
+        ejeAnterior: Guia.Eje? = nil,
+        visible: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1)
     ) -> Guia? {
         guard caja.width > 0.004, caja.height > 0.004 else { return nil }
-        return componerGuia(
-            nucleo: recortar(caja),
+
+        let zonaVisible = visible.intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+        let zona = zonaVisible.width > 0.1 && zonaVisible.height > 0.05
+            ? zonaVisible
+            : CGRect(x: 0, y: 0, width: 1, height: 1)
+
+        // Pasa la caja a coordenadas de la ventana visible.
+        let enVentana = CGRect(
+            x: (caja.minX - zona.minX) / zona.width,
+            y: (caja.minY - zona.minY) / zona.height,
+            width: caja.width / zona.width,
+            height: caja.height / zona.height
+        )
+        let destinoVentana: CGPoint? = destinoAnterior.map {
+            CGPoint(x: ($0.x - zona.minX) / zona.width,
+                    y: ($0.y - zona.minY) / zona.height)
+        }
+
+        guard let guia = componerGuia(
+            nucleo: recortar(enVentana),
             otros: [],
             esCara: esCara,
-            destinoAnterior: destinoAnterior,
+            destinoAnterior: destinoVentana,
             estabaListo: estabaListo,
             grados: grados,
             ejeAnterior: ejeAnterior
+        ) else { return nil }
+
+        // Devuelve todo a coordenadas de la foto, que es donde se dibuja.
+        return Guia(
+            sujeto: CGRect(
+                x: zona.minX + guia.sujeto.minX * zona.width,
+                y: zona.minY + guia.sujeto.minY * zona.height,
+                width: guia.sujeto.width * zona.width,
+                height: guia.sujeto.height * zona.height
+            ),
+            destino: CGPoint(
+                x: zona.minX + guia.destino.x * zona.width,
+                y: zona.minY + guia.destino.y * zona.height
+            ),
+            listo: guia.listo,
+            encuadrado: guia.encuadrado,
+            instruccion: guia.instruccion,
+            zoom: guia.zoom,
+            zoomRecomendado: guia.zoomRecomendado,
+            eje: guia.eje
         )
     }
 
@@ -381,7 +424,8 @@ enum AestheticAnalyzer {
         let centroCaja = CGPoint(x: dibujo.midX, y: dibujo.midY)
 
         // Cruces de tercios. Los de abajo se usan menos: casi siempre el
-        // sujeto queda mejor arriba.
+        // sujeto queda mejor arriba. Todo va en coordenadas de la ventana
+        // visible, que es lo que el usuario ve en el visor.
         let cruces = [
             CGPoint(x: 1.0 / 3.0, y: 0.34),
             CGPoint(x: 2.0 / 3.0, y: 0.34),
@@ -427,20 +471,43 @@ enum AestheticAnalyzer {
             }
         }
 
+        // El recuadro fantasma tiene que caber en el visor: si el sujeto es
+        // muy grande, el destino se pega al borde en vez de pedir una
+        // posicion imposible.
+        let medioAncho = ancho / 2
+        let medioAlto = alto / 2
+        let minX = medioAncho
+        let maxX = 1 - medioAncho
+        let minY = medioAlto
+        let maxY = 1 - medioAlto
+        if maxX > minX {
+            destino.x = min(max(destino.x, minX), maxX)
+        } else {
+            destino.x = 0.5
+        }
+        if maxY > minY {
+            destino.y = min(max(destino.y, minY), maxY)
+        } else {
+            destino.y = 0.5
+        }
+
         let dx = destino.x - centroCaja.x
         let dy = destino.y - centroCaja.y
 
         // Una vez listo, se aguanta un poco mas: asi el verde no parpadea
         // cuando el recuadro tiembla un pixel.
-        let toleranciaX: CGFloat = estabaListo ? 0.11 : 0.075
-        let toleranciaY: CGFloat = estabaListo ? 0.12 : 0.08
+        let toleranciaX: CGFloat = estabaListo ? 0.062 : 0.045
+        let toleranciaY: CGFloat = estabaListo ? 0.068 : 0.048
         let cerca = abs(dx) < toleranciaX && abs(dy) < toleranciaY
 
         // Tamano: si el recuadro queda muy chico conviene acercarse; si se
         // come el cuadro, retroceder. La IA tambien ajusta el zoom sola.
         let altoSujeto = base.height
         let muyLejos = esCara ? altoSujeto < 0.075 : altoSujeto < 0.18
-        let muyCerca = esCara ? altoSujeto > 0.55 : altoSujeto > 0.80
+        // Si el recuadro no cabe en lo que se ve, no hay zoom que lo arregle:
+        // hay que dar un paso atras.
+        let noCabe = ancho > 0.95 || alto > 0.95
+        let muyCerca = (esCara ? altoSujeto > 0.55 : altoSujeto > 0.80) || noCabe
 
         // Si el telefono esta torcido, no se da por listo aunque el sujeto
         // ya este en su tercio: la foto saldria chueca.
@@ -469,22 +536,27 @@ enum AestheticAnalyzer {
         // pedirle al usuario que camine. Si esta muy grande, lo baja.
         var zoom: CGFloat?
 
-        if esCara {
-            // Retratos: solo acerca si la cara quedo muy chica; asi no
-            // recorta un plano de cuerpo entero.
-            if altoSujeto < 0.075 {
-                zoom = min(max(0.16 / max(altoSujeto, 0.03), 1.2), 2.2)
+        if !noCabe {
+            if esCara {
+                // Retratos: solo acerca si la cara quedo muy chica; asi no
+                // recorta un plano de cuerpo entero.
+                if altoSujeto < 0.075 {
+                    zoom = min(max(0.16 / max(altoSujeto, 0.03), 1.2), 2.2)
+                } else if muyCerca {
+                    zoom = max(0.40 / max(altoSujeto, 0.1), 0.55)
+                }
+            } else if altoSujeto < 0.18 {
+                zoom = min(max(0.42 / max(altoSujeto, 0.05), 1.2), 2.2)
             } else if muyCerca {
-                zoom = max(0.40 / max(altoSujeto, 0.1), 0.55)
+                zoom = max(0.55 / max(altoSujeto, 0.2), 0.55)
             }
-        } else if altoSujeto < 0.18 {
-            zoom = min(max(0.42 / max(altoSujeto, 0.05), 1.2), 2.2)
-        } else if muyCerca {
-            zoom = max(0.55 / max(altoSujeto, 0.2), 0.55)
         }
 
         if listo {
             instruccion = L("Buen encuadre. Dispara.")
+        } else if noCabe {
+            // El zoom no baja de 1x: aqui solo queda retroceder.
+            instruccion = L("Aléjate un poco")
         } else if !cerca {
             // Se dice a donde mover el telefono, no a donde mover al sujeto:
             // el recuadro fantasma ya muestra el destino.

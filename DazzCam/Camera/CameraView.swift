@@ -37,6 +37,7 @@ struct CameraView: View {
     @State private var tareaCuenta: Task<Void, Never>?
     @State private var volvioA1x = false
     @State private var sujetoEsCara = false
+    @State private var visibleFoto = CGRect(x: 0, y: 0, width: 1, height: 1)
     @State private var zoomPendiente: CGFloat?
     @State private var zoomDesde = Date()
     @State private var zoomEnfriando = Date.distantPast
@@ -356,6 +357,15 @@ struct CameraView: View {
             }
             .frame(width: geo.size.width, height: geo.size.height)
             .clipped()
+            .onChange(of: geo.size, initial: true) { _, nuevo in
+                visibleFoto = visibleNormalizado(en: nuevo)
+            }
+            .onChange(of: vivo.imagen?.size) { _, _ in
+                visibleFoto = visibleNormalizado(en: geo.size)
+            }
+            .onChange(of: proporcion) { _, _ in
+                visibleFoto = visibleNormalizado(en: geo.size)
+            }
         }
         .ignoresSafeArea()
         .task {
@@ -415,7 +425,8 @@ struct CameraView: View {
                    destinoAnterior: guia?.destino,
                    estabaListo: guia?.listo ?? false,
                    grados: nivel.angulo * 180 / .pi,
-                   ejeAnterior: guia?.eje
+                   ejeAnterior: guia?.eje,
+                   visible: visibleFoto
                ) {
                 sujetoEsCara = esCara
                 let tamano = vivo.imagen?.size ?? tamanoGuia ?? CGSize(width: 9, height: 16)
@@ -1022,6 +1033,34 @@ struct CameraView: View {
 
     /// Pasa un punto normalizado de la foto a la pantalla (misma proyeccion que
     /// la vista previa recortada).
+    /// Parte de la foto (0-1) que el visor esta mostrando: la preview llena la
+    /// pantalla y la proporcion elegida deja barras negras. La guia debe
+    /// apuntar ahi, no al cuadro completo de la camara.
+    private func visibleNormalizado(en tamano: CGSize) -> CGRect {
+        let foto = tamanoGuia ?? vivo.imagen?.size ?? CGSize(width: 9, height: 16)
+        guard foto.width > 1, foto.height > 1, tamano.width > 1, tamano.height > 1 else {
+            return CGRect(x: 0, y: 0, width: 1, height: 1)
+        }
+
+        var area = CGRect(origin: .zero, size: tamano)
+        if let relacion = proporcion.relacion, relacion > 0 {
+            let alto = tamano.width / relacion
+            let barra = max(0, (tamano.height - alto) / 2)
+            area = CGRect(x: 0, y: barra, width: tamano.width, height: tamano.height - barra * 2)
+        }
+
+        let escala = max(tamano.width / foto.width, tamano.height / foto.height)
+        let dibujo = CGSize(width: foto.width * escala, height: foto.height * escala)
+        let x0 = (tamano.width - dibujo.width) / 2
+        let y0 = (tamano.height - dibujo.height) / 2
+
+        let x1 = min(max(0, (area.minX - x0) / dibujo.width), 0.98)
+        let y1 = min(max(0, (area.minY - y0) / dibujo.height), 0.98)
+        let x2 = min(max(x1 + 0.02, (area.maxX - x0) / dibujo.width), 1)
+        let y2 = min(max(y1 + 0.02, (area.maxY - y0) / dibujo.height), 1)
+        return CGRect(x: x1, y: y1, width: x2 - x1, height: y2 - y1)
+    }
+
     private func puntoDePantalla(_ normalizado: CGPoint, en tamano: CGSize) -> CGPoint {
         let foto = tamanoGuia ?? vivo.imagen?.size ?? CGSize(width: 9, height: 16)
 
