@@ -279,7 +279,7 @@ extension FramedAI {
                 let (x1, y1) = sorted[i]
                 let t = x1 > x0 ? (x - x0) / (x1 - x0) : 0
                 let y = y0 + (y1 - y0) * t
-                return lerp(x, y, strength)
+                return FramedAI.lerp(x, y, strength)
             }
             return x
         }
@@ -385,7 +385,7 @@ extension FramedAI {
         let border = max(0, width)
         guard border > 0 else { return ci }
         let expanded = ci.extent.insetBy(dx: -CGFloat(border), dy: -CGFloat(border))
-        let bg = CIImage(color: CIColor(red: color.0 / 255, green: color.1 / 255, blue: color.2 / 255))
+        let bg = CIImage(color: CIColor(red: CGFloat(color.0 / 255), green: CGFloat(color.1 / 255), blue: CGFloat(color.2 / 255)))
             .cropped(to: expanded)
         return ci.composited(over: bg)
     }
@@ -395,8 +395,8 @@ extension FramedAI {
     static func addDateStamp(_ image: UIImage, text: String, position: String,
                              fontScale: Double, color: (Double, Double, Double),
                              bgColor: (Double, Double, Double), bgAlpha: Double) -> UIImage {
-        let target = UIColor(red: color.0 / 255, green: color.1 / 255, blue: color.2 / 255, alpha: 1)
-        let bg = UIColor(red: bgColor.0 / 255, green: bgColor.1 / 255, blue: bgColor.2 / 255, alpha: bgAlpha)
+        let target = UIColor(red: CGFloat(color.0 / 255), green: CGFloat(color.1 / 255), blue: CGFloat(color.2 / 255), alpha: 1)
+        let bg = UIColor(red: CGFloat(bgColor.0 / 255), green: CGFloat(bgColor.1 / 255), blue: CGFloat(bgColor.2 / 255), alpha: CGFloat(bgAlpha))
         return drawText(image, text: text, position: position, fontScale: fontScale, color: target, background: bg)
     }
 
@@ -411,7 +411,7 @@ extension FramedAI {
                          color: UIColor, background: UIColor) -> UIImage {
         let size = image.size
         guard size.width > 0, size.height > 0 else { return image }
-        let fontSize = max(8, size.width * 0.02 * fontScale)
+        let fontSize = max(8, size.width * 0.02 * CGFloat(fontScale))
         let font = UIFont.monospacedSystemFont(ofSize: fontSize, weight: .regular)
         let attrs: [NSAttributedString.Key: Any] = [
             .font: font,

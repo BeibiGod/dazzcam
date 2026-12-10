@@ -338,8 +338,10 @@ extension FramedAI {
             let renderer = UIGraphicsImageRenderer(size: size, format: format)
             return renderer.image { context in
                 let cg = context.cgContext
-                let color = UIColor(red: config.gridColor.0 / 255, green: config.gridColor.1 / 255,
-                                    blue: config.gridColor.2 / 255, alpha: config.gridAlpha)
+                let color = UIColor(red: CGFloat(config.gridColor.0 / 255),
+                                    green: CGFloat(config.gridColor.1 / 255),
+                                    blue: CGFloat(config.gridColor.2 / 255),
+                                    alpha: CGFloat(config.gridAlpha))
                 cg.setStrokeColor(color.cgColor)
                 cg.setLineWidth(CGFloat(config.gridLineThickness))
                 for x in [CGFloat(w) / 3, CGFloat(w) * 2 / 3] {
