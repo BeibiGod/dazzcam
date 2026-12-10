@@ -470,8 +470,8 @@ extension FramedAI {
         return (116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz))
     }
 
-    static func FramedAI.labA(_ s: RGBSample) -> Double { labComponents(s).a }
-    static func FramedAI.labB(_ s: RGBSample) -> Double { labComponents(s).b }
+    static func labA(_ s: RGBSample) -> Double { labComponents(s).a }
+    static func labB(_ s: RGBSample) -> Double { labComponents(s).b }
 
     // MARK: mascara y recorte
 
