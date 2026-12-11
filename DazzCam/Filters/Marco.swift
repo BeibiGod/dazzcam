@@ -25,8 +25,9 @@ enum Marco: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    /// Dibuja el marco encima de la foto ya procesada.
-    func aplicar(a imagen: UIImage) -> UIImage {
+    /// Dibuja el marco encima de la foto ya procesada. `especificaciones` son
+    /// las lineas de datos que van en la banda del marco SPECS.
+    func aplicar(a imagen: UIImage, especificaciones: [String] = []) -> UIImage {
         guard self != .plain,
               imagen.size.width > 1,
               imagen.size.height > 1
@@ -90,6 +91,40 @@ enum Marco: String, CaseIterable, Identifiable, Codable {
 
             imagen.draw(in: destino)
 
+            if self == .specs, !especificaciones.isEmpty {
+                // Datos reales de la foto en la banda blanca de abajo.
+                let banda = CGRect(
+                    x: margenLados,
+                    y: alto - margenAbajo,
+                    width: max(1, ancho - margenLados * 2),
+                    height: margenAbajo
+                )
+                let altoLinea = banda.height / CGFloat(especificaciones.count + 1)
+                let fuente = UIFont.monospacedSystemFont(
+                    ofSize: max(7, altoLinea * 0.62),
+                    weight: .semibold
+                )
+                let parrafo = NSMutableParagraphStyle()
+                parrafo.alignment = .center
+                parrafo.lineSpacing = altoLinea * 0.15
+                let atributos: [NSAttributedString.Key: Any] = [
+                    .font: fuente,
+                    .foregroundColor: UIColor(white: 0.18, alpha: 1),
+                    .paragraphStyle: parrafo
+                ]
+                let texto = especificaciones.joined(separator: "\n") as NSString
+                let medida = texto.size(withAttributes: atributos)
+                texto.draw(
+                    in: CGRect(
+                        x: banda.minX,
+                        y: banda.midY - medida.height / 2,
+                        width: banda.width,
+                        height: medida.height
+                    ),
+                    withAttributes: atributos
+                )
+            }
+
             if self == .film {
                 // Perforaciones arriba y abajo, en la banda negra.
                 UIColor.white.withAlphaComponent(0.85).setFill()
@@ -122,7 +157,7 @@ enum Marco: String, CaseIterable, Identifiable, Codable {
     }
 
     /// Nombre del iPhone, ej. "iPhone 13 Pro Max".
-    private static func nombreDispositivo() -> String {
+    static func nombreDispositivo() -> String {
         var info = utsname()
         uname(&info)
         let id = withUnsafePointer(to: &info.machine) { puntero in
@@ -140,6 +175,6 @@ enum Marco: String, CaseIterable, Identifiable, Codable {
             "iPhone16,2": "iPhone 15 Pro Max"
         ]
 
-        return mapa[id] ?? id
+        return mapa[id] ?? UIDevice.current.model
     }
 }

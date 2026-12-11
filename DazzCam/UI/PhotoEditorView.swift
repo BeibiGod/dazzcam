@@ -260,6 +260,7 @@ struct PhotoEditorView: View {
         let relacion = proporcion.relacion
         let marca = sello
         let fechaSello = originalData.flatMap(FechaOriginal.leer(de:)) ?? Date()
+        let info = originalData.flatMap { CameraMetadata.leer($0) }
         let ajustes = controles
         let azar = semilla
         let borde = marco
@@ -298,7 +299,7 @@ struct PhotoEditorView: View {
                     semilla: azar
                 )
                 // El marco va al final: tapa las orillas y el dano no lo cruza.
-                salida = borde.aplicar(a: salida)
+                salida = borde.aplicar(a: salida, especificaciones: info?.lineas ?? [])
 
                 DispatchQueue.main.async {
                     guard mio == token else { return }

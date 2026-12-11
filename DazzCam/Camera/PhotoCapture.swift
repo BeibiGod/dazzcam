@@ -6,6 +6,8 @@ import Combine
 final class PhotoCapture: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate {
 
     @Published private(set) var ultimaFoto: UIImage?
+    /// Datos EXIF de la ultima foto, para el marco SPECS.
+    @Published private(set) var ultimaInfo: CameraMetadata?
     @Published private(set) var capturando = false
     @Published private(set) var error: String?
     @Published private(set) var capturas = 0
@@ -62,8 +64,11 @@ final class PhotoCapture: NSObject, ObservableObject, AVCapturePhotoCaptureDeleg
             return
         }
 
+        let info = CameraMetadata.leer(photo)
+
         DispatchQueue.main.async {
             self.ultimaFoto = imagen
+            self.ultimaInfo = info
             self.capturas += 1
             self.capturando = false
         }

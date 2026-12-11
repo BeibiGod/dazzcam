@@ -49,8 +49,6 @@ struct Analisis {
 
     /// Nombre de lo que la IA tiene en el cuadro, para ponerlo en la caja.
     var etiqueta: String
-    /// Sujeto y encuadre recomendado. nil si no vio nada claro.
-    var guia: Guia?
 }
 
 /// Analiza la escena con Vision de Apple: luz, contraste, color, caras,
@@ -60,8 +58,6 @@ enum AestheticAnalyzer {
     static func analizar(_ imagen: UIImage) async -> Analisis? {
         let base = FilterEngine.normalizar(imagen)
         guard let cg = base.cgImage else { return nil }
-
-        let medidas = metricas(base)
 
         return await withCheckedContinuation { (continuacion: CheckedContinuation<Analisis?, Never>) in
             DispatchQueue.global(qos: .userInitiated).async {
@@ -99,11 +95,20 @@ enum AestheticAnalyzer {
                 configComp.showGrid = false
                 let compIA = FramedAI.CompositionAnalyzer(config: configComp).analyze(frame: imagenIA)
 
+                // Color y calidez salen del mismo muestreo del motor: la app
+                // ya no mide por su cuenta.
+                let muestras = FramedAI.rgbSamples(imagenIA)
+                let total = Double(max(muestras.count, 1))
+                let color = muestras.reduce(0.0) {
+                    $0 + (max($1.r, max($1.g, $1.b)) - min($1.r, min($1.g, $1.b)))
+                } / total
+                let calidez = muestras.reduce(0.0) { $0 + ($1.r - $1.b) } / total
+
                 let resultado = calificar(
                     luz: luzIA.meanBrightness,
                     contraste: luzIA.contrast,
-                    color: medidas.color,
-                    calidez: medidas.calidez,
+                    color: color,
+                    calidez: calidez,
                     caras: caras,
                     objetos: objetos ?? [],
                     etiquetas: Array(etiquetas),
@@ -250,8 +255,7 @@ enum AestheticAnalyzer {
             contraste: min(Int((contraste / 0.30 * 100).rounded()), 100),
             color: min(Int((color / 0.35 * 100).rounded()), 100),
             horizonte: Int(inclinacion.rounded()),
-            etiqueta: etiquetas.first ?? L("el sujeto"),
-            guia: componerGuia(caras: caras, objetos: objetos)
+            etiqueta: etiquetas.first ?? L("el sujeto")
         )
     }
 
@@ -797,75 +801,5 @@ enum AestheticAnalyzer {
         }
 
         return Array(elegidas.prefix(3))
-    }
-
-    // MARK: - Medidas de la imagen
-
-    /// Reduce la foto a 32x32 y mide luz, contraste, color y calidez.
-    /// Rapido y suficiente.
-    private static func metricas(
-        _ imagen: UIImage
-    ) -> (luz: Double, contraste: Double, color: Double, calidez: Double) {
-        let lado = 32
-        let formato = UIGraphicsImageRendererFormat.default()
-        formato.scale = 1
-        formato.opaque = true
-        let renderer = UIGraphicsImageRenderer(
-            size: CGSize(width: lado, height: lado),
-            format: formato
-        )
-        let chica = renderer.image { _ in
-            imagen.draw(in: CGRect(x: 0, y: 0, width: lado, height: lado))
-        }
-        guard let cg = chica.cgImage else { return (0.5, 0.1, 0.2, 0) }
-
-        let bytes = lado * lado * 4
-        let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: bytes)
-        defer { buffer.deallocate() }
-
-        guard let contexto = CGContext(
-            data: buffer,
-            width: lado,
-            height: lado,
-            bitsPerComponent: 8,
-            bytesPerRow: lado * 4,
-            space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else {
-            return (0.5, 0.1, 0.2, 0)
-        }
-
-        contexto.draw(cg, in: CGRect(x: 0, y: 0, width: lado, height: lado))
-
-        var suma = 0.0
-        var sumaCuadrados = 0.0
-        var sumaColor = 0.0
-        var sumaCalidez = 0.0
-        let total = Double(lado * lado)
-
-        for i in stride(from: 0, to: bytes, by: 4) {
-            let r = Double(buffer[i]) / 255.0
-            let g = Double(buffer[i + 1]) / 255.0
-            let b = Double(buffer[i + 2]) / 255.0
-
-            let luma = 0.2126 * r + 0.7152 * g + 0.0722 * b
-            suma += luma
-            sumaCuadrados += luma * luma
-
-            let maximo = max(r, max(g, b))
-            let minimo = min(r, min(g, b))
-            sumaColor += (maximo - minimo)
-            sumaCalidez += (r - b)
-        }
-
-        let media = suma / total
-        let varianza = max(sumaCuadrados / total - media * media, 0)
-
-        return (
-            media,
-            varianza.squareRoot(),
-            sumaColor / total,
-            sumaCalidez / total
-        )
     }
 }

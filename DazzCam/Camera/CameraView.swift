@@ -70,7 +70,6 @@ struct CameraView: View {
     @State private var mostrarAjustes = false
     @State private var mostrarAjustesCamara = false
     @State private var favoritas = Preferencias.cargarFavoritas()
-    @State private var mostrarEscaneo = false
     @State private var mostrarDuo = false
     @State private var mostrarDuoCamera = false
     @State private var mostrarDuoGaleria = false
@@ -78,7 +77,6 @@ struct CameraView: View {
     @State private var duoA: UIImage?
     @State private var duoB: UIImage?
     @State private var duoPicks: [PhotosPickerItem] = []
-    @State private var escaneo: EscaneoFramed.Escaneo?
     @State private var dibujandoFrame = false
     @State private var rectDibujado: CGRect?
     @State private var puntoExposicion: CGPoint?
@@ -516,7 +514,8 @@ struct CameraView: View {
                 relacion: proporcion.relacion,
                 marca: sello,
                 semilla: semillaCaptura,
-                marco: marco
+                marco: marco,
+                info: foto.ultimaInfo
             )
             mostrarGuia = false
             mostrarCaptura = true
@@ -565,13 +564,6 @@ struct CameraView: View {
                         abrirCatalogo()
                     }
                 )
-            }
-        }
-        .sheet(isPresented: $mostrarEscaneo) {
-            if let escaneo {
-                EscaneoFramedView(escaneo: escaneo) {
-                    mostrarEscaneo = false
-                }
             }
         }
         .photosPicker(
@@ -1827,27 +1819,7 @@ struct CameraView: View {
         }
     }
 
-    // MARK: - Escaneo estilo Framed
-
-    /// Escanea la escena actual con luz, contraste, color, horizonte y
-    /// caras, y abre la hoja con el resultado. Todo sale del visor: no se
-    /// sube nada a internet.
-    private func alEscanear() {
-        escaneo = nil
-        mostrarEscaneo = true
-
-        guard let imagen = vivo.imagen ?? foto.ultimaFoto else {
-            mostrarEscaneo = false
-            return
-        }
-
-        Task {
-            let resultado = await EscaneoFramed.escanear(imagen)
-            if mostrarEscaneo {
-                escaneo = resultado
-            }
-        }
-    }
+    // MARK: - Vuelta a 1x
 
     /// Por si queda en 0.5x, vuelve a 1x.
     private func volverA1xSiCorresponde() {
@@ -1930,7 +1902,8 @@ struct CameraView: View {
             relacion: proporcion.relacion,
             marca: sello,
             semilla: semillaCaptura,
-            marco: marco
+            marco: marco,
+            info: foto.ultimaInfo
         )
         fotoFiltrada = final
 
@@ -1995,6 +1968,7 @@ struct CameraView: View {
         let marca = sello
         let azar = semillaCaptura
         let borde = marcoNuevo ?? marco
+        let info = foto.ultimaInfo
 
         tokenAjuste += 1
         let mio = tokenAjuste
@@ -2011,7 +1985,8 @@ struct CameraView: View {
                     relacion: relacion,
                     marca: marca,
                     semilla: azar,
-                    marco: borde
+                    marco: borde,
+                    info: info
                 )
 
                 DispatchQueue.main.async {
@@ -2031,7 +2006,8 @@ struct CameraView: View {
         relacion: CGFloat?,
         marca: SelloFecha,
         semilla: UInt64,
-        marco: Marco = .plain
+        marco: Marco = .plain,
+        info: CameraMetadata? = nil
     ) -> UIImage {
         // Primero el color, despues la fecha y al final el dano de pelicula:
         // asi el grano, los rayones y la fuga tambien caen sobre la fecha y
@@ -2061,7 +2037,7 @@ struct CameraView: View {
             a: estampada,
             controles: ajustes,
             semilla: semilla
-        ))
+        ), especificaciones: info?.lineas ?? [])
     }
 
 
