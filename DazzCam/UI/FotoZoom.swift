@@ -78,7 +78,12 @@ struct FotoZoom: View {
                         grosor: grosorLapiz,
                         activo: dibujando,
                         zoom: $zoom,
-                        alSoltarZoom: { zoomGuardado = zoom }
+                        desplazamiento: $desplazamiento,
+                        caja: geo.size,
+                        alTerminar: {
+                            zoomGuardado = zoom
+                            desplazamientoGuardado = desplazamiento
+                        }
                     )
                     .frame(width: tamano.width, height: tamano.height)
                     .scaleEffect(zoom)

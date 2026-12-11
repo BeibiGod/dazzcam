@@ -1,18 +1,19 @@
 import SwiftUI
+import UIKit
 
 /// Capa transparente para rayar sobre la foto. Solo recibe toques cuando el
 /// lapiz esta prendido; si no, deja pasar el zoom normal de la revision.
+/// Un dedo raya; dos dedos mueven y pellizcan sin dejar raya.
 struct LienzoDibujo: View {
     @Binding var dibujo: Dibujo
     var color: Int
     var grosor: Int
     var activo: Bool
-    /// Zoom de la foto: se puede pellizcar sin soltar el lapiz.
     @Binding var zoom: CGFloat
-    var alSoltarZoom: () -> Void = {}
-
-    @State private var zoomInicio: CGFloat?
-    @State private var ignorarTrazo = false
+    @Binding var desplazamiento: CGSize
+    /// Caja visible, para que la foto no se arrastre fuera de la pantalla.
+    var caja: CGSize
+    var alTerminar: () -> Void = {}
 
     var body: some View {
         GeometryReader { geo in
@@ -40,44 +41,17 @@ struct LienzoDibujo: View {
                     )
                 }
             }
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { valor in
-                        guard activo, !ignorarTrazo else { return }
-                        let p = normalizar(valor.location, en: geo.size)
-                        if dibujo.enCurso == nil {
-                            dibujo.empezar(p, color: color, grosor: grosor)
-                        } else {
-                            dibujo.seguir(p)
-                        }
-                    }
-                    .onEnded { _ in
-                        guard activo else { return }
-                        if ignorarTrazo {
-                            ignorarTrazo = false
-                        } else {
-                            dibujo.terminar()
-                        }
-                    }
-            )
-            .simultaneousGesture(
-                MagnificationGesture()
-                    .onChanged { valor in
-                        guard activo else { return }
-                        if zoomInicio == nil {
-                            zoomInicio = zoom
-                            // Un pellizco no deja raya.
-                            ignorarTrazo = true
-                            dibujo.cancelar()
-                        }
-                        let base = zoomInicio ?? zoom
-                        zoom = min(max(base * valor, 1), 5)
-                    }
-                    .onEnded { _ in
-                        zoomInicio = nil
-                        alSoltarZoom()
-                    }
+            .overlay(
+                ToquesDibujo(
+                    dibujo: $dibujo,
+                    zoom: $zoom,
+                    desplazamiento: $desplazamiento,
+                    caja: caja,
+                    color: color,
+                    grosor: grosor,
+                    activo: activo,
+                    alTerminar: alTerminar
+                )
             )
             .allowsHitTesting(activo)
         }
@@ -86,13 +60,236 @@ struct LienzoDibujo: View {
     private func punto(_ normalizado: CGPoint, en tamano: CGSize) -> CGPoint {
         CGPoint(x: normalizado.x * tamano.width, y: normalizado.y * tamano.height)
     }
+}
 
-    private func normalizar(_ punto: CGPoint, en tamano: CGSize) -> CGPoint {
-        guard tamano.width > 0, tamano.height > 0 else { return .zero }
-        return CGPoint(
-            x: min(max(punto.x / tamano.width, 0), 1),
-            y: min(max(punto.y / tamano.height, 0), 1)
+/// Toques del lapiz. Va con UIKit porque SwiftUI no distingue uno de dos
+/// dedos: un dedo raya, dos dedos arrastran y pellizcan.
+struct ToquesDibujo: UIViewRepresentable {
+    @Binding var dibujo: Dibujo
+    @Binding var zoom: CGFloat
+    @Binding var desplazamiento: CGSize
+    var caja: CGSize
+    var color: Int
+    var grosor: Int
+    var activo: Bool
+    var alTerminar: () -> Void
+
+    func makeCoordinator() -> Coordinador {
+        Coordinador(self)
+    }
+
+    func makeUIView(context: Context) -> UIView {
+        let vista = UIView()
+        vista.backgroundColor = .clear
+        vista.isOpaque = false
+        vista.isMultipleTouchEnabled = true
+        context.coordinator.vista = vista
+
+        let dedo = GestoUnDedo()
+        dedo.delegate = context.coordinator
+        dedo.alEmpezar = { [weak c = context.coordinator] p in c?.empezar(p) }
+        dedo.alMover = { [weak c = context.coordinator] p in c?.mover(p) }
+        dedo.alTerminar = { [weak c = context.coordinator] in c?.terminar() }
+        dedo.alCancelar = { [weak c = context.coordinator] in c?.cancelar() }
+
+        let arrastre = UIPanGestureRecognizer(
+            target: context.coordinator,
+            action: #selector(Coordinador.arrastrar(_:))
         )
+        arrastre.minimumNumberOfTouches = 2
+        arrastre.maximumNumberOfTouches = 2
+        arrastre.delegate = context.coordinator
+
+        let pinza = UIPinchGestureRecognizer(
+            target: context.coordinator,
+            action: #selector(Coordinador.pellizcar(_:))
+        )
+        pinza.delegate = context.coordinator
+
+        for gesto in [dedo, arrastre, pinza] as [UIGestureRecognizer] {
+            vista.addGestureRecognizer(gesto)
+        }
+
+        return vista
+    }
+
+    func updateUIView(_ vista: UIView, context: Context) {
+        context.coordinator.padre = self
+        vista.isUserInteractionEnabled = activo
+    }
+
+    final class Coordinador: NSObject, UIGestureRecognizerDelegate {
+        var padre: ToquesDibujo
+        weak var vista: UIView?
+
+        private var zoomBase: CGFloat = 1
+        private var desplazamientoBase: CGSize = .zero
+        private var origenArrastre: CGPoint?
+        private var dibujando = false
+
+        init(_ padre: ToquesDibujo) {
+            self.padre = padre
+        }
+
+        // MARK: - Pincel
+
+        func empezar(_ punto: CGPoint) {
+            padre.dibujo.cancelar()
+            padre.dibujo.empezar(normalizar(punto), color: padre.color, grosor: padre.grosor)
+            dibujando = true
+        }
+
+        func mover(_ punto: CGPoint) {
+            guard dibujando else { return }
+            padre.dibujo.seguir(normalizar(punto))
+        }
+
+        func terminar() {
+            guard dibujando else { return }
+            padre.dibujo.terminar()
+            dibujando = false
+        }
+
+        func cancelar() {
+            guard dibujando else { return }
+            padre.dibujo.cancelar()
+            dibujando = false
+        }
+
+        // MARK: - Dos dedos
+
+        @objc func arrastrar(_ gesto: UIPanGestureRecognizer) {
+            if dibujando { cancelar() }
+
+            switch gesto.state {
+            case .began:
+                desplazamientoBase = padre.desplazamiento
+                origenArrastre = gesto.location(in: nil)
+            case .changed:
+                guard let origen = origenArrastre else { return }
+                // La foto se mueve lo mismo que el dedo en pantalla.
+                let ahora = gesto.location(in: nil)
+                padre.desplazamiento = limitar(CGSize(
+                    width: desplazamientoBase.width + ahora.x - origen.x,
+                    height: desplazamientoBase.height + ahora.y - origen.y
+                ))
+            case .ended, .cancelled, .failed:
+                origenArrastre = nil
+                padre.alTerminar()
+            default:
+                break
+            }
+        }
+
+        @objc func pellizcar(_ gesto: UIPinchGestureRecognizer) {
+            if dibujando { cancelar() }
+
+            switch gesto.state {
+            case .began:
+                zoomBase = padre.zoom
+            case .changed:
+                padre.zoom = min(max(zoomBase * gesto.scale, 1), 5)
+                padre.desplazamiento = padre.zoom <= 1.01
+                    ? .zero
+                    : limitar(padre.desplazamiento)
+            case .ended, .cancelled, .failed:
+                padre.alTerminar()
+            default:
+                break
+            }
+        }
+
+        func gestureRecognizer(
+            _ gesto: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith otro: UIGestureRecognizer
+        ) -> Bool {
+            true
+        }
+
+        private func normalizar(_ punto: CGPoint) -> CGPoint {
+            guard let tamano = vista?.bounds.size, tamano.width > 0, tamano.height > 0 else {
+                return .zero
+            }
+            return CGPoint(
+                x: min(max(punto.x / tamano.width, 0), 1),
+                y: min(max(punto.y / tamano.height, 0), 1)
+            )
+        }
+
+        private func limitar(_ d: CGSize) -> CGSize {
+            let foto = vista?.bounds.size ?? .zero
+            let caja = padre.caja.width > 0 ? padre.caja : foto
+            let maxX = max((foto.width * padre.zoom - caja.width) / 2, 0)
+            let maxY = max((foto.height * padre.zoom - caja.height) / 2, 0)
+            return CGSize(
+                width: min(max(d.width, -maxX), maxX),
+                height: min(max(d.height, -maxY), maxY)
+            )
+        }
+    }
+}
+
+/// Un dedo: empieza a rayar al instante. Si entra un segundo dedo se cancela
+/// y deja que el arrastre y el pellizco hagan lo suyo.
+final class GestoUnDedo: UIGestureRecognizer {
+    var alEmpezar: ((CGPoint) -> Void)?
+    var alMover: ((CGPoint) -> Void)?
+    var alTerminar: (() -> Void)?
+    var alCancelar: (() -> Void)?
+
+    override func touchesBegan(_ toques: Set<UITouch>, with evento: UIEvent) {
+        super.touchesBegan(toques, with: evento)
+
+        if state == .began || state == .changed {
+            if (evento.allTouches?.count ?? 1) > 1 {
+                alCancelar?()
+                state = .cancelled
+            }
+            return
+        }
+
+        guard state == .possible else { return }
+        guard (evento.allTouches?.count ?? 1) == 1 else {
+            state = .failed
+            return
+        }
+
+        state = .began
+        if let toque = toques.first, let vista = view {
+            alEmpezar?(toque.location(in: vista))
+        }
+    }
+
+    override func touchesMoved(_ toques: Set<UITouch>, with evento: UIEvent) {
+        super.touchesMoved(toques, with: evento)
+        guard state == .began || state == .changed else { return }
+
+        if (evento.allTouches?.count ?? 1) > 1 {
+            alCancelar?()
+            state = .cancelled
+            return
+        }
+
+        state = .changed
+        if let toque = toques.first, let vista = view {
+            alMover?(toque.location(in: vista))
+        }
+    }
+
+    override func touchesEnded(_ toques: Set<UITouch>, with evento: UIEvent) {
+        super.touchesEnded(toques, with: evento)
+        if state == .began || state == .changed {
+            alTerminar?()
+            state = .ended
+        }
+    }
+
+    override func touchesCancelled(_ toques: Set<UITouch>, with evento: UIEvent) {
+        super.touchesCancelled(toques, with: evento)
+        if state == .began || state == .changed {
+            alTerminar?()
+        }
+        state = .cancelled
     }
 }
 
