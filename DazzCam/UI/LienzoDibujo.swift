@@ -18,8 +18,8 @@ struct LienzoDibujo: View {
 
                     var camino = Path()
                     camino.move(to: punto(primera, en: geo.size))
-                    for punto in trazo.puntos.dropFirst() {
-                        camino.addLine(to: punto(punto, en: geo.size))
+                    for p in trazo.puntos.dropFirst() {
+                        camino.addLine(to: punto(p, en: geo.size))
                     }
                     if trazo.puntos.count == 1 {
                         camino.addLine(to: CGPoint(x: punto(primera, en: geo.size).x + 0.1,
