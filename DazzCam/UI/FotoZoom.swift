@@ -6,6 +6,12 @@ import SwiftUI
 struct FotoZoom: View {
     let imagen: UIImage
 
+    /// Dibujo encima de la foto. Si viene, se pinta sobre lo que se ve.
+    var dibujo: Binding<Dibujo>? = nil
+    var dibujando: Bool = false
+    var colorLapiz: Int = 0
+    var grosorLapiz: Int = 1
+
     @State private var zoom: CGFloat = 1
     @State private var zoomGuardado: CGFloat = 1
     @State private var desplazamiento: CGSize = .zero
@@ -63,6 +69,18 @@ struct FotoZoom: View {
                         }
                     }
 
+                // El lapiz va al mismo tamano que la foto, para que lo que
+                // rayas caiga exactamente donde lo ves.
+                if let dibujo {
+                    LienzoDibujo(
+                        dibujo: dibujo,
+                        color: colorLapiz,
+                        grosor: grosorLapiz,
+                        activo: dibujando
+                    )
+                    .frame(width: tamano.width, height: tamano.height)
+                }
+
                 // Chincheta del zoom: solo aparece cuando estas acercado y
                 // se toca para volver a 1x.
                 if zoom > 1.01 {
@@ -96,6 +114,9 @@ struct FotoZoom: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .clipped()
+            .onChange(of: dibujando) { _, nuevo in
+                if nuevo { restablecer() }
+            }
         }
     }
 

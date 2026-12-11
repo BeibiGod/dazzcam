@@ -22,6 +22,11 @@ struct PhotoEditorView: View {
     @State private var semilla = UInt64.random(in: 1...UInt64.max)
     @State private var marco: Marco = .plain
 
+    @State private var dibujo = Dibujo()
+    @State private var dibujando = false
+    @State private var colorLapiz = 0
+    @State private var grosorLapiz = 1
+
     @Environment(\.dismiss) private var cerrar
 
     init(
@@ -48,6 +53,8 @@ struct PhotoEditorView: View {
 
             VStack(spacing: 12) {
                 HStack {
+                    BotonLapiz(activo: $dibujando)
+
                     Text("PONER FILTRO")
                         .font(.system(size: 12, weight: .bold, design: .monospaced))
                         .foregroundStyle(.white.opacity(0.7))
@@ -70,7 +77,13 @@ struct PhotoEditorView: View {
 
                 ZStack {
                     if let vista = vista {
-                        FotoZoom(imagen: vista)
+                        FotoZoom(
+                            imagen: vista,
+                            dibujo: $dibujo,
+                            dibujando: dibujando,
+                            colorLapiz: colorLapiz,
+                            grosorLapiz: grosorLapiz
+                        )
                             .padding(.horizontal, 10)
                     } else {
                         ProgressView()
@@ -85,6 +98,17 @@ struct PhotoEditorView: View {
                     }
                 }
                 .frame(maxHeight: .infinity)
+
+                if dibujando {
+                    BarraDibujo(
+                        color: $colorLapiz,
+                        grosor: $grosorLapiz,
+                        puedeDeshacer: !dibujo.vacio,
+                        alDeshacer: { dibujo.deshacer() },
+                        alListo: { dibujando = false }
+                    )
+                    .padding(.horizontal, 18)
+                }
 
                 ScrollViewReader { proxy in
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -315,10 +339,13 @@ struct PhotoEditorView: View {
         guardando = true
         error = nil
 
+        // El dibujo se quema al final, para que se guarde como se ve.
+        let final = dibujo.aplicar(a: vista)
+
         Task {
             do {
-                try await PhotoLibrarySaver.guardar(vista)
-                alGuardar(vista, preset)
+                try await PhotoLibrarySaver.guardar(final)
+                alGuardar(final, preset)
                 cerrar()
             } catch {
                 self.error = L("No se pudo guardar: %@", error.localizedDescription)

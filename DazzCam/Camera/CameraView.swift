@@ -23,6 +23,10 @@ struct CameraView: View {
     @State private var aviso: String?
     @State private var preset: FilterPreset = .dazzClassic
     @State private var fotoFiltrada: UIImage?
+    @State private var dibujo = Dibujo()
+    @State private var dibujando = false
+    @State private var colorLapiz = 0
+    @State private var grosorLapiz = 1
     @State private var modoVivo = true
     @State private var anillo: CGPoint?
     @State private var analisis: Analisis?
@@ -243,7 +247,13 @@ struct CameraView: View {
                         // La foto se acomoda arriba de los controles para
                         // que la fecha quemada nunca quede tapada.
                         VStack(spacing: 0) {
-                            FotoZoom(imagen: imagen)
+                            FotoZoom(
+                                imagen: imagen,
+                                dibujo: $dibujo,
+                                dibujando: dibujando,
+                                colorLapiz: colorLapiz,
+                                grosorLapiz: grosorLapiz
+                            )
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                                 .padding(.horizontal, 6)
                                 .padding(.top, insetArriba + 42)
@@ -254,6 +264,8 @@ struct CameraView: View {
 
                         VStack {
                             HStack {
+                                BotonLapiz(activo: $dibujando)
+
                                 Spacer()
 
                                 Button {
@@ -278,11 +290,24 @@ struct CameraView: View {
                             Spacer()
 
                             VStack(spacing: 10) {
+                                if dibujando {
+                                    BarraDibujo(
+                                        color: $colorLapiz,
+                                        grosor: $grosorLapiz,
+                                        puedeDeshacer: !dibujo.vacio,
+                                        alDeshacer: { dibujo.deshacer() },
+                                        alListo: { dibujando = false }
+                                    )
+                                }
+
                                 FilaFecha(
                                     sello: $sello,
                                     estilo: controles.estiloFecha,
                                     rotulo: preset.rotulo
                                 )
+                                .opacity(dibujando ? 0 : 1)
+                                .frame(height: dibujando ? 0 : nil)
+                                .clipped()
 
                                 HStack(spacing: 10) {
                                     Text("INTENSIDAD")
@@ -298,8 +323,13 @@ struct CameraView: View {
                                         .monospacedDigit()
                                         .frame(width: 38, alignment: .trailing)
                                 }
+                                .opacity(dibujando ? 0 : 1)
+                                .frame(height: dibujando ? 0 : nil)
+                                .clipped()
 
-                                filaMarcoCaptura
+                                if !dibujando {
+                                    filaMarcoCaptura
+                                }
 
                                 HStack(spacing: 10) {
                                     Button {
@@ -518,6 +548,8 @@ struct CameraView: View {
                 info: foto.ultimaInfo
             )
             mostrarGuia = false
+            dibujo = Dibujo()
+            dibujando = false
             mostrarCaptura = true
 
             // La siguiente foto y el visor estrenan fuga y rayado.
@@ -1883,6 +1915,8 @@ struct CameraView: View {
 
         tokenAjuste += 1
         fotoFiltrada = nil
+        dibujo = Dibujo()
+        dibujando = false
         mostrarCaptura = false
     }
 
@@ -1894,8 +1928,8 @@ struct CameraView: View {
         tokenAjuste += 1
 
         // Se vuelve a componer con lo que esta puesto ahora, para que se guarde
-        // justo lo que el usuario esta viendo.
-        let final = Self.componer(
+        // justo lo que el usuario esta viendo. El dibujo se quema al final.
+        let final = dibujo.aplicar(a: Self.componer(
             base,
             look: preset,
             ajustes: controles,
@@ -1904,7 +1938,7 @@ struct CameraView: View {
             semilla: semillaCaptura,
             marco: marco,
             info: foto.ultimaInfo
-        )
+        ))
         fotoFiltrada = final
 
         Task {

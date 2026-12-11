@@ -3,8 +3,8 @@ import ImageIO
 import UIKit
 
 /// Datos reales de la foto para el marco SPECS: camara, lente, apertura,
-/// ISO, velocidad y fecha. Portado de framed_ai_camera/SwiftStarter/Camera.
-/// Si la foto no trae EXIF se muestran los datos del telefono y la fecha.
+/// ISO y velocidad. Portado de framed_ai_camera/SwiftStarter/Camera.
+/// Si la foto no trae EXIF se muestran los datos del telefono.
 struct CameraMetadata {
     var deviceModel = ""
     var lensModel = ""
@@ -13,7 +13,6 @@ struct CameraMetadata {
     var aperture: Float = 0
     var iso = 0
     var shutterSpeed: Float = 0
-    var dateTaken = Date()
 
     /// Las lineas que van en la banda blanca del marco.
     var lineas: [String] {
@@ -34,7 +33,6 @@ struct CameraMetadata {
         if shutterSpeed > 0 {
             segunda.append(obturador)
         }
-        segunda.append(fecha)
 
         var salida = [primera.joined(separator: "  ·  ")]
         if !segunda.isEmpty {
@@ -57,12 +55,6 @@ struct CameraMetadata {
         }
         let denominador = Int((1.0 / Double(shutterSpeed)).rounded())
         return "1/\(max(denominador, 1))"
-    }
-
-    private var fecha: String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "dd.MM.yyyy"
-        return formatter.string(from: dateTaken)
     }
 
     private func decimal(_ valor: Double, digitos: Int) -> String {
@@ -111,10 +103,6 @@ struct CameraMetadata {
         if let modelo = tiff[kCGImagePropertyTIFFModel as String] as? String, !modelo.isEmpty {
             lensModel = modelo
         }
-        if let fecha = texto(tiff[kCGImagePropertyTIFFDateTime as String]),
-           let leida = Self.fechaExif(fecha) {
-            dateTaken = leida
-        }
     }
 
     private mutating func leerExif(_ exif: [String: Any]) {
@@ -139,11 +127,6 @@ struct CameraMetadata {
         if let valor = numero(exif[kCGImagePropertyExifExposureTime as String]), valor > 0 {
             shutterSpeed = Float(valor)
         }
-        let fecha = texto(exif[kCGImagePropertyExifDateTimeOriginal as String])
-            ?? texto(exif[kCGImagePropertyExifDateTimeDigitized as String])
-        if let fecha, let leida = Self.fechaExif(fecha) {
-            dateTaken = leida
-        }
         if let lente = exif[kCGImagePropertyExifLensModel as String] as? String, !lente.isEmpty {
             lensModel = lente
         }
@@ -154,18 +137,5 @@ struct CameraMetadata {
         if let doble = valor as? Double { return doble }
         if let entero = valor as? Int { return Double(entero) }
         return nil
-    }
-
-    private func texto(_ valor: Any?) -> String? {
-        if let texto = valor as? String, !texto.isEmpty { return texto }
-        return nil
-    }
-
-    private static func fechaExif(_ texto: String) -> Date? {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy:MM:dd HH:mm:ss"
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = .current
-        return formatter.date(from: texto)
     }
 }

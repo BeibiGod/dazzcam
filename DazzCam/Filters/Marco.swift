@@ -100,19 +100,19 @@ enum Marco: String, CaseIterable, Identifiable, Codable {
                     height: margenAbajo
                 )
                 let altoLinea = banda.height / CGFloat(especificaciones.count + 1)
-                let fuente = UIFont.monospacedSystemFont(
-                    ofSize: max(7, altoLinea * 0.62),
-                    weight: .semibold
-                )
+                let tamano = max(6, altoLinea * 0.40)
+                let fuente = UIFont(name: "AvenirNext-Regular", size: tamano)
+                    ?? UIFont.systemFont(ofSize: tamano, weight: .light)
                 let parrafo = NSMutableParagraphStyle()
                 parrafo.alignment = .center
-                parrafo.lineSpacing = altoLinea * 0.15
+                parrafo.lineSpacing = altoLinea * 0.42
                 let atributos: [NSAttributedString.Key: Any] = [
                     .font: fuente,
-                    .foregroundColor: UIColor(white: 0.18, alpha: 1),
-                    .paragraphStyle: parrafo
+                    .foregroundColor: UIColor(white: 0.32, alpha: 1),
+                    .paragraphStyle: parrafo,
+                    .kern: tamano * 0.14
                 ]
-                let texto = especificaciones.joined(separator: "\n") as NSString
+                let texto = especificaciones.joined(separator: "\n").uppercased() as NSString
                 let medida = texto.size(withAttributes: atributos)
                 texto.draw(
                     in: CGRect(
