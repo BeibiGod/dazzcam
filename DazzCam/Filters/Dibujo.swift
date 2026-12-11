@@ -30,6 +30,11 @@ struct Dibujo {
 
     var vacio: Bool { trazos.isEmpty && enCurso == nil }
 
+    /// Borra el trazo que se esta dibujando (p. ej. al empezar un pellizco).
+    mutating func cancelar() {
+        enCurso = nil
+    }
+
     // MARK: - Dibujar en vivo
 
     mutating func empezar(_ punto: CGPoint, color: Int, grosor: Int) {

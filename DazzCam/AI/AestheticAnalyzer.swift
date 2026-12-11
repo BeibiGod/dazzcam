@@ -16,12 +16,6 @@ struct Guia {
     var encuadrado: Bool
     /// Que hacer: "Mueve el telefono a la derecha", "Buen encuadre", etc.
     var instruccion: String
-    /// Cuanto acercar (o alejar) el zoom para que el sujeto quede bien.
-    /// nil = ya esta bien. Ej: 1.6 = acercar 1.6x.
-    var zoom: CGFloat?
-    /// Texto del zoom que daria un buen encuadre ("0.5x", "1x", "3x"):
-    /// ela poe decir si esta bien o si se ve mejor en otro.
-    var zoomRecomendado: String?
 
     /// Eje del movimiento pedido. La flecha y el texto usan el mismo, asi
     /// nunca se contradicen.
@@ -261,36 +255,6 @@ enum AestheticAnalyzer {
 
     // MARK: - Guia en vivo
 
-    /// Seguimiento rapido mientras la guia esta abierta: solo busca caras y
-    /// el objeto que mas llama la atencion. Sin clasificar ni medir luz, para
-    /// que pueda repetirse cada segundo sin gastar bateria.
-    static func seguir(_ imagen: UIImage) async -> Guia? {
-        let base = reducir(FilterEngine.normalizar(imagen), maximo: 720)
-        guard let cg = base.cgImage else { return nil }
-
-        return await withCheckedContinuation { (continuacion: CheckedContinuation<Guia?, Never>) in
-            DispatchQueue.global(qos: .userInitiated).async {
-                let manejador = VNImageRequestHandler(cgImage: cg, orientation: .up, options: [:])
-                let carasRequest = VNDetectFaceRectanglesRequest()
-                let saliencia = VNGenerateAttentionBasedSaliencyImageRequest()
-
-                do {
-                    try manejador.perform([carasRequest, saliencia])
-                } catch {
-                    continuacion.resume(returning: nil)
-                    return
-                }
-
-                let objetos = (saliencia.results?.first as? VNSaliencyImageObservation)?.salientObjects
-
-                continuacion.resume(returning: componerGuia(
-                    caras: carasRequest.results ?? [],
-                    objetos: objetos ?? []
-                ))
-            }
-        }
-    }
-
     /// Guia a partir de una caja ya seguida cuadro a cuadro. La usa el
     /// rastreador en vivo: la caja se recalcula en cada frame y la
     /// instruccion cambia al instante.
@@ -351,44 +315,8 @@ enum AestheticAnalyzer {
             listo: guia.listo,
             encuadrado: guia.encuadrado,
             instruccion: guia.instruccion,
-            zoom: guia.zoom,
-            zoomRecomendado: guia.zoomRecomendado,
             eje: guia.eje
         )
-    }
-
-    /// Elige al sujeto, calcula su caja y el cruce de tercios que le queda
-    /// mejor, y arma la instruccion para mover el telefono. El cruce cambia
-    /// segun donde este el sujeto y que mas haya en el cuadro.
-    private static func componerGuia(
-        caras: [VNFaceObservation],
-        objetos: [VNRectangleObservation]
-    ) -> Guia? {
-        var nucleo: CGRect?
-        var otros: [CGRect] = []
-
-        if let primera = caras.first {
-            var union = cajaArriba(primera.boundingBox)
-            for cara in caras.dropFirst() {
-                union = union.union(cajaArriba(cara.boundingBox))
-            }
-            nucleo = union
-        } else if !objetos.isEmpty {
-            var indice = 0
-            for (i, objeto) in objetos.enumerated()
-            where area(objeto.boundingBox) > area(objetos[indice].boundingBox) {
-                indice = i
-            }
-
-            nucleo = cajaArriba(objetos[indice].boundingBox)
-            otros = objetos.enumerated()
-                .filter { $0.offset != indice }
-                .map { cajaArriba($0.element.boundingBox) }
-        }
-
-        guard let base = nucleo else { return nil }
-
-        return componerGuia(nucleo: base, otros: otros, esCara: !caras.isEmpty, destinoAnterior: nil)
     }
 
     private static func componerGuia(
@@ -536,30 +464,11 @@ enum AestheticAnalyzer {
             horizontal = abs(dx) >= abs(dy)
         }
 
-        // La IA acerca sola: si el sujeto esta lejos, sube el zoom en vez de
-        // pedirle al usuario que camine. Si esta muy grande, lo baja.
-        var zoom: CGFloat?
-
-        if !noCabe {
-            if esCara {
-                // Retratos: solo acerca si la cara quedo muy chica; asi no
-                // recorta un plano de cuerpo entero.
-                if altoSujeto < 0.075 {
-                    zoom = min(max(0.16 / max(altoSujeto, 0.03), 1.2), 2.2)
-                } else if muyCerca {
-                    zoom = max(0.40 / max(altoSujeto, 0.1), 0.55)
-                }
-            } else if altoSujeto < 0.18 {
-                zoom = min(max(0.42 / max(altoSujeto, 0.05), 1.2), 2.2)
-            } else if muyCerca {
-                zoom = max(0.55 / max(altoSujeto, 0.2), 0.55)
-            }
-        }
-
+        // La app no toca el zoom sola: el usuario manda. Solo se le dice si
+        // conviene acercarse o alejarse.
         if listo {
             instruccion = L("Buen encuadre. Dispara.")
         } else if noCabe {
-            // El zoom no baja de 1x: aqui solo queda retroceder.
             instruccion = L("Aléjate un poco")
         } else if !cerca {
             // Se dice a donde mover el telefono, no a donde mover al sujeto:
@@ -577,18 +486,11 @@ enum AestheticAnalyzer {
             }
         } else if torcido {
             instruccion = L("Endereza el teléfono")
-        } else if zoom != nil {
-            // El zoom lo ajusta la app: pedirle que camine seria contradecirla.
-            instruccion = L("Mantén el teléfono quieto")
         } else if muyLejos {
             instruccion = L("Acércate un poco")
         } else {
             instruccion = L("Aléjate un poco")
         }
-
-        // Tipo de zoom que conviene dejar puesto, para que la IA pueda decir
-        // si esta bien la distancia o se ve mejor en otro nivel.
-        let zoomRecomendado = String(format: "%.1fx", zoom ?? 1.0)
 
         return Guia(
             sujeto: dibujo,
@@ -596,25 +498,8 @@ enum AestheticAnalyzer {
             listo: listo,
             encuadrado: cerca,
             instruccion: instruccion,
-            zoom: zoom,
-            zoomRecomendado: zoomRecomendado,
             eje: eje
         )
-    }
-
-    /// Pasa una caja de Vision (origen abajo a la izquierda) al origen
-    /// de arriba a la izquierda que usa la pantalla.
-    private static func cajaArriba(_ caja: CGRect) -> CGRect {
-        CGRect(
-            x: caja.minX,
-            y: 1 - caja.maxY,
-            width: caja.width,
-            height: caja.height
-        )
-    }
-
-    private static func area(_ caja: CGRect) -> CGFloat {
-        caja.width * caja.height
     }
 
     /// Deja la caja dentro del cuadro.
@@ -628,26 +513,6 @@ enum AestheticAnalyzer {
             width: ancho,
             height: alto
         )
-    }
-
-    /// Version chiquita de la foto, para que el seguimiento sea rapido.
-    private static func reducir(_ imagen: UIImage, maximo: CGFloat) -> UIImage {
-        let mayor = max(imagen.size.width, imagen.size.height)
-        guard mayor > maximo else { return imagen }
-
-        let escala = maximo / mayor
-        let tamano = CGSize(
-            width: imagen.size.width * escala,
-            height: imagen.size.height * escala
-        )
-
-        let formato = UIGraphicsImageRendererFormat.default()
-        formato.scale = 1
-        formato.opaque = true
-
-        return UIGraphicsImageRenderer(size: tamano, format: formato).image { _ in
-            imagen.draw(in: CGRect(origin: .zero, size: tamano))
-        }
     }
 
     private static func resumenPara(_ puntaje: Int) -> String {

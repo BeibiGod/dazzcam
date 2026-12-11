@@ -7,6 +7,12 @@ struct LienzoDibujo: View {
     var color: Int
     var grosor: Int
     var activo: Bool
+    /// Zoom de la foto: se puede pellizcar sin soltar el lapiz.
+    @Binding var zoom: CGFloat
+    var alSoltarZoom: () -> Void = {}
+
+    @State private var zoomInicio: CGFloat?
+    @State private var ignorarTrazo = false
 
     var body: some View {
         GeometryReader { geo in
@@ -38,17 +44,39 @@ struct LienzoDibujo: View {
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { valor in
-                        guard activo else { return }
-                        let punto = normalizar(valor.location, en: geo.size)
+                        guard activo, !ignorarTrazo else { return }
+                        let p = normalizar(valor.location, en: geo.size)
                         if dibujo.enCurso == nil {
-                            dibujo.empezar(punto, color: color, grosor: grosor)
+                            dibujo.empezar(p, color: color, grosor: grosor)
                         } else {
-                            dibujo.seguir(punto)
+                            dibujo.seguir(p)
                         }
                     }
                     .onEnded { _ in
                         guard activo else { return }
-                        dibujo.terminar()
+                        if ignorarTrazo {
+                            ignorarTrazo = false
+                        } else {
+                            dibujo.terminar()
+                        }
+                    }
+            )
+            .simultaneousGesture(
+                MagnificationGesture()
+                    .onChanged { valor in
+                        guard activo else { return }
+                        if zoomInicio == nil {
+                            zoomInicio = zoom
+                            // Un pellizco no deja raya.
+                            ignorarTrazo = true
+                            dibujo.cancelar()
+                        }
+                        let base = zoomInicio ?? zoom
+                        zoom = min(max(base * valor, 1), 5)
+                    }
+                    .onEnded { _ in
+                        zoomInicio = nil
+                        alSoltarZoom()
                     }
             )
             .allowsHitTesting(activo)

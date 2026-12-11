@@ -36,8 +36,6 @@ final class RastreadorSujeto: ObservableObject {
     private var peticion: VNTrackObjectRequest?
     private var perdidos = 0
     private var cuadrosSeguidos = 0
-    private var cuadrosEstetica = 0
-    private var revisionesMalas = 0
     private var ultimaCaja: CGRect?
     private var ultimaCajaCruda: CGRect?
     private var velocidad = CGPoint.zero
@@ -74,8 +72,6 @@ final class RastreadorSujeto: ObservableObject {
             self.peticion = nil
             self.perdidos = 0
             self.cuadrosSeguidos = 0
-            self.cuadrosEstetica = 0
-            self.revisionesMalas = 0
             self.ultimaCaja = nil
             self.ultimaCajaCruda = nil
             self.velocidad = .zero
@@ -83,51 +79,6 @@ final class RastreadorSujeto: ObservableObject {
             self.ultimaDeteccion = 0
             self.ultimaVezVisto = 0
             self.ultimaClasificacion = 0
-
-            self.cerrojo.lock()
-            self.ocupado = false
-            self.ultimo = 0
-            self.cerrojo.unlock()
-        }
-    }
-
-    /// Suelta la peticion de Vision pero deja la caja en pantalla, para que al
-    /// cambiar el zoom la guia no parpadee. La caja se reescala como si la
-    /// imagen se hubiera ampliado alrededor del centro.
-    func reenganchar(zoom factor: CGFloat) {
-        guard factor > 0.01 else { return }
-
-        let ampliada: (CGRect) -> CGRect = { caja in
-            CGRect(
-                x: (caja.minX - 0.5) * factor + 0.5,
-                y: (caja.minY - 0.5) * factor + 0.5,
-                width: caja.width * factor,
-                height: caja.height * factor
-            )
-        }
-
-        if let actual = caja {
-            caja = ampliada(actual)
-        }
-
-        cerrojo.lock()
-        generacion &+= 1
-        cerrojo.unlock()
-
-        cola.async { [weak self] in
-            guard let self else { return }
-            self.peticion = nil
-            self.perdidos = 0
-            self.cuadrosSeguidos = 0
-            self.cuadrosEstetica = 0
-            self.revisionesMalas = 0
-            self.ultimaDeteccion = 0
-
-            if let anterior = self.ultimaCaja {
-                self.ultimaCaja = ampliada(anterior)
-            }
-            self.ultimaCajaCruda = nil
-            self.velocidad = .zero
 
             self.cerrojo.lock()
             self.ocupado = false
@@ -150,8 +101,6 @@ final class RastreadorSujeto: ObservableObject {
             self.peticion = nil
             self.perdidos = 0
             self.cuadrosSeguidos = 0
-            self.cuadrosEstetica = 0
-            self.revisionesMalas = 0
             self.ultimaCaja = nil
             self.ultimaCajaCruda = nil
             self.velocidad = .zero
@@ -328,16 +277,6 @@ final class RastreadorSujeto: ObservableObject {
                     }
                 }
 
-                // Cada ~8 segundos revisa que el sujeto no sea algo feo
-                // (pared, mesa, texto) y, si lo es, se cambia a algo mejor.
-                cuadrosEstetica += 1
-                if cuadrosEstetica >= 192 {
-                    cuadrosEstetica = 0
-                    if let bonito = revisarSujeto(buffer, actual: observacion.boundingBox) {
-                        return bonito
-                    }
-                }
-
                 return publicar(observacion.boundingBox, esCara: ultimaCara)
             }
 
@@ -355,7 +294,6 @@ final class RastreadorSujeto: ObservableObject {
                     if ultimaCaja == nil || dist < 0.25 {
                         perdidos = 0
                         cuadrosSeguidos = 0
-                        cuadrosEstetica = 0
                         ultimaCara = encontrado.esCara
                         ultimaVezVisto = ahora
                         let nueva = VNTrackObjectRequest(detectedObjectObservation: encontrado.objeto)
@@ -399,7 +337,6 @@ final class RastreadorSujeto: ObservableObject {
 
         perdidos = 0
         cuadrosSeguidos = 0
-        cuadrosEstetica = 0
         ultimaCara = encontrado.esCara
         ultimaVezVisto = ahora
 
@@ -661,52 +598,6 @@ final class RastreadorSujeto: ObservableObject {
 
         if observacion.isUtility { return -0.9 }
         return CGFloat(observacion.overallScore)
-    }
-
-    /// Cada tanto revisa que lo que estamos siguiendo no sea una pared, una
-    /// mesa o texto. Si salio feo dos veces seguidas y hay algo claramente
-    /// mejor, se cambia. Nunca cambia por cambiar.
-    private func revisarSujeto(
-        _ buffer: CVPixelBuffer,
-        actual: CGRect
-    ) -> Resultado? {
-        let manejador = VNImageRequestHandler(
-            cvPixelBuffer: buffer,
-            orientation: .up,
-            options: [:]
-        )
-
-        let puntos = bonusEstetico(actual, manejador: manejador)
-
-        guard puntos <= -0.3 else {
-            revisionesMalas = 0
-            return nil
-        }
-
-        revisionesMalas += 1
-        guard revisionesMalas >= 2 else { return nil }
-
-        // Que la deteccion pueda clasificar sin esperar el turno.
-        ultimaClasificacion = 0
-        guard let encontrado = detectar(buffer) else { return nil }
-
-        let nuevo = encontrado.objeto.boundingBox
-        let dist = hypot(nuevo.midX - actual.midX, nuevo.midY - actual.midY)
-
-        // Otro sitio y claramente mas lindo, o no vale la pena el salto.
-        guard dist > 0.06 else { return nil }
-        let nuevosPuntos = bonusEstetico(nuevo, manejador: manejador)
-        guard nuevosPuntos >= puntos + 0.5 else { return nil }
-
-        revisionesMalas = 0
-        ultimaCara = encontrado.esCara
-        ultimaVezVisto = CFAbsoluteTimeGetCurrent()
-
-        let nueva = VNTrackObjectRequest(detectedObjectObservation: encontrado.objeto)
-        nueva.trackingLevel = .accurate
-        peticion = nueva
-
-        return publicar(nuevo, esCara: encontrado.esCara)
     }
 
     /// Lo que se ve lindo en una foto (palabras exactas de Vision).

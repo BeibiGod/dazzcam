@@ -76,9 +76,13 @@ struct FotoZoom: View {
                         dibujo: dibujo,
                         color: colorLapiz,
                         grosor: grosorLapiz,
-                        activo: dibujando
+                        activo: dibujando,
+                        zoom: $zoom,
+                        alSoltarZoom: { zoomGuardado = zoom }
                     )
                     .frame(width: tamano.width, height: tamano.height)
+                    .scaleEffect(zoom)
+                    .offset(desplazamiento)
                 }
 
                 // Chincheta del zoom: solo aparece cuando estas acercado y
@@ -114,9 +118,6 @@ struct FotoZoom: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .clipped()
-            .onChange(of: dibujando) { _, nuevo in
-                if nuevo { restablecer() }
-            }
         }
     }
 

@@ -39,12 +39,8 @@ struct CameraView: View {
     @State private var halago: String?
     @State private var cuentaGuia: Int?
     @State private var tareaCuenta: Task<Void, Never>?
-    @State private var volvioA1x = false
     @State private var sujetoEsCara = false
     @State private var visibleFoto = CGRect(x: 0, y: 0, width: 1, height: 1)
-    @State private var zoomPendiente: CGFloat?
-    @State private var zoomDesde = Date()
-    @State private var zoomEnfriando = Date.distantPast
     @State private var modo: ModoCaptura = .foto
     @State private var vivoAntesDeGrabar = true
 
@@ -430,14 +426,7 @@ struct CameraView: View {
                 halago = nil
                 guia = nil
                 analisis = nil
-                volvioA1x = true
                 sujetoEsCara = false
-                zoomPendiente = nil
-
-                if abs(camara.zoom - 0.5) < 0.08 {
-                    camara.ponerZoom(1)
-                    zoomBase = camara.zoom
-                }
             }
         }
         .onReceive(
@@ -1228,17 +1217,6 @@ struct CameraView: View {
                      : "No veo un sujeto claro: apunta a algo con detalle.")
                     .foregroundStyle(.white.opacity(0.9))
             }
-
-            // El zoom recomendado para esta escena, uno a uno.
-            if let zoomRec = guia?.zoomRecomendado,
-               String(format: "%.1fx", camara.zoom) != zoomRec {
-                Text(zoomRec)
-                    .font(.system(size: 10, weight: .bold, design: .monospaced))
-                    .foregroundStyle(.yellow)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Color.black.opacity(0.6), in: Capsule())
-            }
         }
         .font(.system(size: 12, weight: .semibold, design: .rounded))
         .multilineTextAlignment(.center)
@@ -1565,13 +1543,6 @@ struct CameraView: View {
             if video.grabando {
                 video.parar()
             } else {
-                // Si la IA dejo en 0.5x, vuelve a 1x antes de grabar.
-                if mostrarGuia, abs(camara.zoom - 0.5) < 0.08 {
-                    camara.ponerZoom(1)
-                    zoomBase = camara.zoom
-                    volvioA1x = true
-                }
-
                 let azar = UInt64.random(in: 1...UInt64.max)
                 semillaVivo = azar
                 vivo.semilla = azar
@@ -1585,13 +1556,6 @@ struct CameraView: View {
     }
 
     private func dispararConTemporizador() {
-        // Si la IA dejo en 0.5x, vuelve a 1x antes de disparar.
-        if mostrarGuia, abs(camara.zoom - 0.5) < 0.08 {
-            camara.ponerZoom(1)
-            zoomBase = camara.zoom
-            volvioA1x = true
-        }
-
         let flashPantalla = flashEncendido && camara.esFrontal
         foto.flash = (flashEncendido && camara.tieneFlash) ? .on : .off
 
@@ -1643,8 +1607,7 @@ struct CameraView: View {
     }
 
     /// Actualiza la caja y la instruccion. Cuando el sujeto queda encuadrado
-    /// por primera vez: vibracion, halago y acercamiento automatico, como en
-    /// el video de referencia.
+    /// por primera vez: vibracion y halago, como en el video de referencia.
     private func refrescarGuia(_ nueva: Guia, tamano: CGSize) {
         let antesListo = guia?.listo ?? false
         tamanoGuia = tamano
@@ -1669,17 +1632,13 @@ struct CameraView: View {
             instruccionEstable = instruccionNueva
         }
 
-        // La IA acerca sola cuando el sujeto esta lejos.
-        programarZoom(nueva.zoom)
-
+        // La IA no toca el zoom ni el sujeto sola: solo guia.
         if nueva.listo && !antesListo {
             UIImpactFeedbackGenerator(style: .soft).impactOccurred()
 
             withAnimation(.easeOut(duration: 0.2)) {
                 halago = Self.halagos.randomElement()
             }
-
-            volverA1xSiCorresponde()
         } else if !nueva.listo {
             if halago != nil {
                 withAnimation(.easeOut(duration: 0.15)) {
@@ -1723,47 +1682,6 @@ struct CameraView: View {
         cuentaGuia = nil
     }
 
-    /// Acerca o aleja el zoom solo cuando la sugerencia se mantiene estable,
-    /// para que no ande bombeando con el temblor del recuadro.
-    private func programarZoom(_ factor: CGFloat?) {
-        let ahora = Date()
-        guard ahora > zoomEnfriando else { return }
-
-        guard let factor = factor, factor > 1.25 || factor < 0.8 else {
-            zoomPendiente = nil
-            return
-        }
-
-        let redondeado = (factor * 10).rounded() / 10
-
-        if let pendiente = zoomPendiente, abs(pendiente - redondeado) < 0.2 {
-            if ahora.timeIntervalSince(zoomDesde) >= 1.3 {
-                aplicarZoom(redondeado)
-            }
-        } else {
-            zoomPendiente = redondeado
-            zoomDesde = ahora
-        }
-    }
-
-    private func aplicarZoom(_ factor: CGFloat) {
-        zoomPendiente = nil
-        zoomEnfriando = Date().addingTimeInterval(3.5)
-
-        let actual = camara.zoom
-        let nuevo = min(max(actual * factor, 1), 3)
-
-        guard abs(nuevo - actual) / max(actual, 0.01) > 0.12 else { return }
-
-        camara.ponerZoom(nuevo)
-        zoomBase = camara.zoom
-        volvioA1x = true
-
-        // La caja se reescala con el zoom y sigue pegada al sujeto: la guia
-        // no se borra ni se vuelve a buscar de cero.
-        rastreador.reenganchar(zoom: nuevo / max(actual, 0.01))
-    }
-
     private func analizarEscena() {
         // Si ya hay guia abierta, un toque en IA la cierra.
         if mostrarGuia {
@@ -1782,85 +1700,22 @@ struct CameraView: View {
         tamanoGuia = vivo.imagen?.size ?? CGSize(width: 9, height: 16)
         iniciarCuentaGuia()
 
-        let tieneUltra = camara.lentes.contains(.ultra)
-
-        if tieneUltra {
-            volvioA1x = false
-            camara.ponerZoom(0.5)
-            zoomBase = camara.zoom
-        } else {
-            volvioA1x = true
-            camara.ponerZoom(1)
-            zoomBase = camara.zoom
-        }
-
-        // Abre la guia al instante.
+        // La guia usa el zoom que el usuario ya tenia: no lo cambia solo.
         withAnimation(.easeOut(duration: 0.2)) {
             mostrarGuia = true
         }
 
-        if tieneUltra {
-            // Mira el entorno en 0.5x un momento y luego vuelve a 1x para guiar.
-            analizando = true
-            Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 900_000_000)
-                guard mostrarGuia else {
-                    analizando = false
-                    return
-                }
-
-                // Vuelve a 1x: reinicia el rastreador para que siga en la nueva vista.
-                volvioA1x = true
-                camara.ponerZoom(1)
-                zoomBase = camara.zoom
-                guia = nil
-                sujetoEsCara = false
-                rastreador.empezar()
-
-                try? await Task.sleep(nanoseconds: 350_000_000)
+        // Sugerencias de camaras en segundo plano.
+        if let imagen = vivo.imagen ?? foto.ultimaFoto {
+            Task {
+                analizando = true
+                let resultado = await AestheticAnalyzer.analizar(imagen)
                 analizando = false
-
-                // Sugerencias de camaras en segundo plano.
-                if let imagen = vivo.imagen ?? foto.ultimaFoto, mostrarGuia {
-                    let resultado = await AestheticAnalyzer.analizar(imagen)
-                    if mostrarGuia, let resultado = resultado {
-                        analisis = resultado
-                    }
-                }
-            }
-        } else {
-            // Deteccion rapida para mostrar el recuadro de una vez.
-            let imagenInicial = vivo.imagen ?? foto.ultimaFoto
-            if let imagenInicial = imagenInicial {
-                Task {
-                    if let rapida = await AestheticAnalyzer.seguir(imagenInicial), mostrarGuia {
-                        tamanoGuia = imagenInicial.size
-                        refrescarGuia(rapida, tamano: imagenInicial.size)
-                    }
-                }
-
-                Task {
-                    analizando = true
-                    let resultado = await AestheticAnalyzer.analizar(imagenInicial)
-                    analizando = false
-                    if mostrarGuia, let resultado = resultado {
-                        analisis = resultado
-                    }
+                if mostrarGuia, let resultado = resultado {
+                    analisis = resultado
                 }
             }
         }
-    }
-
-    // MARK: - Vuelta a 1x
-
-    /// Por si queda en 0.5x, vuelve a 1x.
-    private func volverA1xSiCorresponde() {
-        guard !volvioA1x else { return }
-        guard abs(camara.zoom - 0.5) < 0.08 else { return }
-
-        volvioA1x = true
-        camara.ponerZoom(1)
-        zoomBase = camara.zoom
     }
 
     private func abrirCatalogo() {
