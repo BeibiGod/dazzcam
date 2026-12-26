@@ -9,7 +9,10 @@ import UniformTypeIdentifiers
 struct CameraView: View {
     @StateObject private var camara = CameraSession()
     @StateObject private var foto = PhotoCapture()
-    @StateObject private var vivo = LiveFilterPreview()
+    /// El visor filtra cuadros en su propia cola. Se guarda sin observar
+    /// para que cada cuadro solo refresque la capa de imagen y no toda la
+    /// pantalla (asi el selector de camaras no se traba al deslizar).
+    @State private var vivo = LiveFilterPreview()
     @StateObject private var miniaturas = FilterThumbnails()
     @StateObject private var video = MovieRecorder()
     @StateObject private var nivel = Nivel()
@@ -35,6 +38,7 @@ struct CameraView: View {
     @State private var tokenInstruccion = 0
     @State private var mostrarGuia = false
     @State private var tamanoGuia: CGSize?
+    @State private var tamanoVivo: CGSize = .zero
     @State private var analizando = false
     @State private var halago: String?
     @State private var cuentaGuia: Int?
@@ -94,11 +98,6 @@ struct CameraView: View {
         _preset = State(initialValue: guardado?.preset ?? .dazzClassic)
         _sello = State(initialValue: guardado?.sello ?? .dazz)
         _controles = State(initialValue: guardado?.controles ?? ControlesLook())
-    }
-
-    private var textoVivo: String {
-        guard modoVivo else { return "VIVO" }
-        return vivo.cuadrosPorSegundo > 0 ? "VIVO \(vivo.cuadrosPorSegundo)" : "VIVO"
     }
 
     private func guardarPreferencias() {
@@ -384,7 +383,7 @@ struct CameraView: View {
             .onChange(of: geo.size, initial: true) { _, nuevo in
                 visibleFoto = visibleNormalizado(en: nuevo)
             }
-            .onChange(of: vivo.imagen?.size) { _, _ in
+            .onChange(of: tamanoVivo) { _, _ in
                 visibleFoto = visibleNormalizado(en: geo.size)
             }
             .onChange(of: proporcion) { _, _ in
@@ -470,6 +469,11 @@ struct CameraView: View {
         .onChange(of: modoVivo) { _, activo in
             vivo.activo = activo
         }
+        .onChange(of: mostrarTodas) { _, abierto in
+            // Con el selector de camaras abierto no hace falta filtrar el
+            // visor: se pausa para que la lista deslice sin trabas.
+            vivo.activo = abierto ? false : modoVivo
+        }
         .onChange(of: mostrarCuadricula) { _, activo in
             if activo {
                 nivel.empezar()
@@ -546,6 +550,9 @@ struct CameraView: View {
             vivo.semilla = semillaVivo
         }
         .onReceive(vivo.$imagen) { imagen in
+            if let imagen = imagen, imagen.size != tamanoVivo {
+                tamanoVivo = imagen.size
+            }
             guard let imagen = imagen, !miniaturas.lista else { return }
             miniaturas.generar(desde: imagen)
         }
@@ -864,14 +871,7 @@ struct CameraView: View {
                 }
             )
 
-            if modoVivo, let imagenViva = vivo.imagen {
-                Image(uiImage: imagenViva)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .clipped()
-                    .allowsHitTesting(false)
-            }
+            ImagenViva(vivo: vivo, activo: modoVivo)
 
             if let punto = anillo {
                 FocusRing()
@@ -1315,7 +1315,7 @@ struct CameraView: View {
                         .fill(modoVivo ? Color.green : Color.white.opacity(0.35))
                         .frame(width: 6, height: 6)
 
-                    Text(textoVivo)
+                    TextoVivo(vivo: vivo, activo: modoVivo)
                         .font(.system(size: 11, weight: .bold, design: .monospaced))
                         .foregroundStyle(modoVivo ? Color.black : Color.white.opacity(0.8))
                 }
@@ -2058,6 +2058,40 @@ private struct MarcoToma: Shape {
         camino.addLine(to: CGPoint(x: rect.minX, y: rect.maxY - largo))
 
         return camino
+    }
+}
+
+/// Imagen ya filtrada del visor. Vive aparte para que los cuadros de la
+/// camara solo refresquen esta capa y no toda la pantalla.
+private struct ImagenViva: View {
+    @ObservedObject var vivo: LiveFilterPreview
+    let activo: Bool
+
+    var body: some View {
+        if activo, let imagenViva = vivo.imagen {
+            Image(uiImage: imagenViva)
+                .resizable()
+                .scaledToFill()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
+                .allowsHitTesting(false)
+        }
+    }
+}
+
+/// Cuadros por segundo del visor, en su propia vista para no refrescar el
+/// resto de la camara.
+private struct TextoVivo: View {
+    @ObservedObject var vivo: LiveFilterPreview
+    let activo: Bool
+
+    var body: some View {
+        Text(texto)
+    }
+
+    private var texto: String {
+        guard activo else { return "VIVO" }
+        return vivo.cuadrosPorSegundo > 0 ? "VIVO \(vivo.cuadrosPorSegundo)" : "VIVO"
     }
 }
 
