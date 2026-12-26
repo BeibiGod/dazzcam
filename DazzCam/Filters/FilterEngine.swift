@@ -963,40 +963,40 @@ enum FilterEngine {
 
         // ---- v1.25.62: looks de los posts ----
         case .cine35:
-            // Cine 35mm: negativo de pelicula de cine. Cielo verdiazul,
-            // chispas ambar, grano grueso y halacion en lo que brilla.
-            a.temperatura = 6300; a.tinte = -3; a.saturacion = 1.08
-            a.contraste = 1.05; a.brillo = 0.0
-            a.curva = [0.035, 0.255, 0.5, 0.765, 0.985]
-            a.desvanecido = 0.02
-            a.halacion = 0.38; a.suavidad = 0.08
-            a.grano = 0.2; a.vineta = 0.4
-            a.tinteSombras = [-0.012, 0.008, 0.03]
-            a.tinteLuces = [0.032, 0.01, -0.024]
+            // Cine 35mm: negativo de pelicula de cine. Sombras verdiazules,
+            // luces ambar, negros lechosos, grano grueso y halacion.
+            a.temperatura = 7050; a.tinte = -3; a.saturacion = 1.12
+            a.contraste = 1.08; a.brillo = 0.004
+            a.curva = [0.04, 0.255, 0.505, 0.775, 0.98]
+            a.desvanecido = 0.028
+            a.halacion = 0.48; a.suavidad = 0.06
+            a.grano = 0.25; a.vineta = 0.4
+            a.tinteSombras = [-0.02, 0.01, 0.035]
+            a.tinteLuces = [0.07, 0.03, -0.045]
 
         case .prequelNight:
             // Noche de neon: todo se va al cian, las luces revientan con
-            // bloom y los negros quedan azulados.
-            a.temperatura = 5450; a.tinte = -12; a.saturacion = 1.3
-            a.contraste = 1.03; a.brillo = -0.008
-            a.curva = [0.03, 0.245, 0.51, 0.79, 0.99]
-            a.desvanecido = 0.01
-            a.halacion = 0.55; a.suavidad = 0.08
-            a.grano = 0.1; a.vineta = 0.26
-            a.tinteSombras = [0.0, 0.016, 0.024]
-            a.tinteLuces = [-0.01, 0.004, 0.008]
+            // bloom y los negros quedan azul verdosos.
+            a.temperatura = 5000; a.tinte = -20; a.saturacion = 1.38
+            a.contraste = 1.06; a.brillo = -0.01
+            a.curva = [0.028, 0.24, 0.515, 0.8, 0.99]
+            a.desvanecido = 0.012
+            a.halacion = 0.62; a.suavidad = 0.07
+            a.grano = 0.12; a.vineta = 0.28
+            a.tinteSombras = [-0.045, 0.045, 0.065]
+            a.tinteLuces = [-0.05, 0.03, 0.038]
 
         case .flash90s:
-            // Flash de compacta noventera: tungsteno amarillo, sombras
+            // Flash de compacta noventera: luz amarilla directa, sombras
             // oliva levantadas, grano grueso y luces con halacion.
-            a.temperatura = 7300; a.tinte = 0; a.saturacion = 1.12
-            a.contraste = 1.0; a.brillo = 0.012
-            a.curva = [0.045, 0.255, 0.5, 0.775, 0.975]
-            a.desvanecido = 0.012
-            a.flash = 0.24; a.halacion = 0.3; a.suavidad = 0.12
-            a.grano = 0.22; a.vineta = 0.42
-            a.tinteSombras = [0.01, 0.014, -0.012]
-            a.tinteLuces = [0.022, 0.01, -0.016]
+            a.temperatura = 7500; a.tinte = -3; a.saturacion = 1.16
+            a.contraste = 1.07; a.brillo = 0.01
+            a.curva = [0.035, 0.25, 0.5, 0.78, 0.985]
+            a.desvanecido = 0.015
+            a.flash = 0.3; a.halacion = 0.36; a.suavidad = 0.1
+            a.grano = 0.28; a.vineta = 0.5
+            a.tinteSombras = [0.005, 0.042, -0.012]
+            a.tinteLuces = [0.06, 0.04, -0.032]
         }
 
         // Rayones de pelicula: apagados por defecto. Se suben a mano en el
