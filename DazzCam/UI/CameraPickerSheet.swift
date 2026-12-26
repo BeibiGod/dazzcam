@@ -141,13 +141,18 @@ struct CameraPickerSheet: View {
                     )
                     .overlay(alignment: .topLeading) {
                         if preset != .original {
-                            Text("\(preset.anio)")
-                                .font(.system(size: 8, weight: .bold, design: .monospaced))
-                                .foregroundStyle(.white.opacity(0.85))
-                                .padding(.horizontal, 5)
-                                .padding(.vertical, 2)
-                                .background(.black.opacity(0.6), in: Capsule())
-                                .padding(5)
+                            VStack(alignment: .leading, spacing: 3) {
+                                if preset.esNuevo {
+                                    SelloNuevo(tamano: 8)
+                                }
+                                Text("\(preset.anio)")
+                                    .font(.system(size: 8, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(.white.opacity(0.85))
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 2)
+                                    .background(.black.opacity(0.6), in: Capsule())
+                            }
+                            .padding(5)
                         }
                     }
                     .overlay(alignment: .bottomTrailing) {

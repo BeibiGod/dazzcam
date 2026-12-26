@@ -103,6 +103,9 @@ struct AIView: View {
                                 HStack {
                                     Text(preset.nombre)
                                         .font(.system(size: 14, weight: .bold, design: .monospaced))
+                                    if preset.esNuevo {
+                                        SelloNuevo(tamano: 8)
+                                    }
                                     Spacer()
                                     if indice == 0 {
                                         Text("LA QUE MAS PEGA")

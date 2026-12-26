@@ -101,6 +101,12 @@ struct CameraBar: View {
                                             .offset(x: 1, y: -1)
                                     }
                                 }
+                                .overlay(alignment: .topLeading) {
+                                    if preset.esNuevo {
+                                        SelloNuevo(tamano: 6.5)
+                                            .offset(x: -3, y: -3)
+                                    }
+                                }
                             }
                             .buttonStyle(.plain)
                             .contextMenu {

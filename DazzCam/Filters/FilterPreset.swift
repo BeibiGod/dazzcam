@@ -639,6 +639,15 @@ enum FilterPreset: String, CaseIterable, Identifiable, Codable {
         }
     }
 
+    /// Looks recien agregados: salen con el sello rojo NEW hasta que se
+    /// prueben en el telefono. Para quitarlo, saca el filtro de esta lista.
+    static let recienLlegados: Set<FilterPreset> = [
+        .cine35, .prequelNight, .flash90s
+    ]
+
+    /// true si el filtro todavia trae el sello NEW.
+    var esNuevo: Bool { FilterPreset.recienLlegados.contains(self) }
+
     /// true si es una videocamara. El resto son camaras de foto.
     var esVideo: Bool {
         switch self {

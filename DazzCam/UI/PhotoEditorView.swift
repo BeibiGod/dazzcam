@@ -134,6 +134,12 @@ struct PhotoEditorView: View {
                                             lineWidth: preset == opcion ? 3 : 1
                                         )
                                     )
+                                    .overlay(alignment: .topLeading) {
+                                        if opcion.esNuevo {
+                                            SelloNuevo(tamano: 6.5)
+                                                .offset(x: -2, y: -3)
+                                        }
+                                    }
                                 }
                                 .buttonStyle(.plain)
                                 .id(opcion)
