@@ -997,6 +997,18 @@ enum FilterEngine {
             a.grano = 0.28; a.vineta = 0.5
             a.tinteSombras = [0.005, 0.042, -0.012]
             a.tinteLuces = [0.06, 0.04, -0.032]
+
+        case .tezzaCam:
+            // Camcorder casero: calido beige, enfoque suave, negros
+            // lechosos, colores apagados y luces con resplandor.
+            a.temperatura = 7900; a.tinte = 3; a.saturacion = 0.86
+            a.contraste = 0.9; a.brillo = 0.03
+            a.curva = [0.07, 0.275, 0.52, 0.78, 0.965]
+            a.desvanecido = 0.035
+            a.halacion = 0.24; a.suavidad = 0.5
+            a.grano = 0.12; a.vineta = 0.2
+            a.tinteSombras = [0.028, 0.008, 0.0]
+            a.tinteLuces = [0.018, 0.014, 0.002]
         }
 
         // Rayones de pelicula: apagados por defecto. Se suben a mano en el

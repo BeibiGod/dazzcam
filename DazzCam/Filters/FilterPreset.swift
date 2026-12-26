@@ -152,6 +152,9 @@ enum FilterPreset: String, CaseIterable, Identifiable, Codable {
     case prequelNight
     case flash90s
 
+    // ---- agregada en la v1.25.65: camcorder de Tezza ----
+    case tezzaCam
+
     var id: String { rawValue }
 
     var nombre: String {
@@ -266,6 +269,7 @@ enum FilterPreset: String, CaseIterable, Identifiable, Codable {
         case .cine35: return "Cine 35mm"
         case .prequelNight: return "Prequel Night"
         case .flash90s: return "Flash 90s"
+        case .tezzaCam: return "Tezza Cam"
         }
     }
 
@@ -305,7 +309,8 @@ enum FilterPreset: String, CaseIterable, Identifiable, Codable {
             return "ISM"
         case .oldRoll35, .oldRollFlash, .oldRoll8, .oldRollInstant:
             return "OLDROLL"
-        case .tezzaClean, .tezzaWarm, .tezzaGrain, .tezzaPolaroid, .tezza99:
+        case .tezzaClean, .tezzaWarm, .tezzaGrain, .tezzaPolaroid, .tezza99,
+             .tezzaCam:
             return "TEZZA"
         case .swagLive:
             return "SWAG"
@@ -366,7 +371,7 @@ enum FilterPreset: String, CaseIterable, Identifiable, Codable {
         case .vhs, .d3d, .tealNight, .vaporwave, .chatarraCCD, .y2kDigi,
              .ismNight, .disco, .neonDream, .powerShot, .cyberShot, .coolpix,
              .exilim, .lumix, .easyShare, .handycam, .nightshotVideo,
-             .nightshotFoto, .digitalFlash, .tezza99:
+             .nightshotFoto, .digitalFlash, .tezza99, .tezzaCam:
             return .digital
         case .funSaver, .quickSnap, .sprite35, .leBox, .simpleUse,
              .sportDesechable:
@@ -401,7 +406,7 @@ enum FilterPreset: String, CaseIterable, Identifiable, Codable {
              .chatarraCCD, .y2kDigi, .ismNight, .disco, .neonDream,
              .powerShot, .cyberShot, .coolpix, .exilim, .lumix, .easyShare,
              .handycam, .nightshotVideo, .nightshotFoto, .g7x, .digitalFlash,
-             .tezza99:
+             .tezza99, .tezzaCam:
             return .underground
         }
     }
@@ -422,7 +427,8 @@ enum FilterPreset: String, CaseIterable, Identifiable, Codable {
         // Digitales y videocamaras: año completo, como en los 2000.
         case .y2kDigi, .chatarraCCD, .vhs, .d3d, .disco, .vaporwave,
              .neonDream, .tealNight, .ismNight, .powerShot, .cyberShot,
-             .coolpix, .exilim, .lumix, .easyShare, .handycam, .tezza99:
+             .coolpix, .exilim, .lumix, .easyShare, .handycam, .tezza99,
+             .tezzaCam:
             return .anio
 
         // Vision nocturna: el sello de la videocamara, con hora y segundos.
@@ -497,7 +503,7 @@ enum FilterPreset: String, CaseIterable, Identifiable, Codable {
              .tezzaClean:
             return .plata
 
-        case .noir, .milk:
+        case .noir, .milk, .tezzaCam:
             return .futura
 
         // ---- apagadas: el estilo queda listo por si la prendes ----
@@ -625,6 +631,7 @@ enum FilterPreset: String, CaseIterable, Identifiable, Codable {
         case .cine35: return 1996
         case .prequelNight: return 2025
         case .flash90s: return 1994
+        case .tezzaCam: return 2022
         }
     }
 
@@ -642,7 +649,7 @@ enum FilterPreset: String, CaseIterable, Identifiable, Codable {
     /// Looks recien agregados: salen con el sello rojo NEW hasta que se
     /// prueben en el telefono. Para quitarlo, saca el filtro de esta lista.
     static let recienLlegados: Set<FilterPreset> = [
-        .cine35, .prequelNight, .flash90s
+        .cine35, .prequelNight, .flash90s, .tezzaCam
     ]
 
     /// true si el filtro todavia trae el sello NEW.
@@ -651,7 +658,7 @@ enum FilterPreset: String, CaseIterable, Identifiable, Codable {
     /// true si es una videocamara. El resto son camaras de foto.
     var esVideo: Bool {
         switch self {
-        case .vhs, .d3d, .handycam, .nightshotVideo, .tezza99:
+        case .vhs, .d3d, .handycam, .nightshotVideo, .tezza99, .tezzaCam:
             return true
         default:
             return false
