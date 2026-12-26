@@ -147,6 +147,11 @@ enum FilterPreset: String, CaseIterable, Identifiable, Codable {
     case digitalFlash
     case tezza99
 
+    // ---- agregadas en la v1.25.62: looks de los posts ----
+    case cine35
+    case prequelNight
+    case flash90s
+
     var id: String { rawValue }
 
     var nombre: String {
@@ -257,6 +262,10 @@ enum FilterPreset: String, CaseIterable, Identifiable, Codable {
         case .g7x: return "G7X"
         case .digitalFlash: return "Digital Flash"
         case .tezza99: return "1999"
+
+        case .cine35: return "Cine 35mm"
+        case .prequelNight: return "Prequel Night"
+        case .flash90s: return "Flash 90s"
         }
     }
 
@@ -284,6 +293,12 @@ enum FilterPreset: String, CaseIterable, Identifiable, Codable {
             return "SONY"
         case .dazzClassic:
             return "DAZZ"
+        case .cine35:
+            return "CINE"
+        case .prequelNight:
+            return "PREQUEL"
+        case .flash90s:
+            return "KODAK"
         case .framedSoft, .framedFade:
             return "FRAMED"
         case .ismPastel, .ismCream, .ismNight:
@@ -376,7 +391,7 @@ enum FilterPreset: String, CaseIterable, Identifiable, Codable {
              .yashicaT4, .olympusMju, .canonSure, .nikonFm2,
              .praktica, .zenit12, .kodakVR, .agfaOptima,
              .funSaver, .quickSnap, .sprite35, .leBox, .simpleUse,
-             .sportDesechable:
+             .sportDesechable, .cine35, .prequelNight, .flash90s:
             return .vintage
         case .polaroid600, .sx70, .instaxMini, .instaxWide, .polaroidFrio,
              .polaroidNoir, .polaroidGo, .instaxMono, .tezzaPolaroid,
@@ -401,7 +416,7 @@ enum FilterPreset: String, CaseIterable, Identifiable, Codable {
              .tezzaPolaroid, .oldRollInstant, .oldRoll35, .oldRollFlash,
              .oldRoll8, .disposable, .lomo, .nikonFm2, .praktica, .zenit12,
              .funSaver, .quickSnap, .sprite35, .leBox, .simpleUse,
-             .sportDesechable:
+             .sportDesechable, .cine35, .prequelNight, .flash90s:
             return .apagado
 
         // Digitales y videocamaras: año completo, como en los 2000.
@@ -431,7 +446,7 @@ enum FilterPreset: String, CaseIterable, Identifiable, Codable {
         switch self {
         // ---- calidas de rollo ----
         case .kodakGold, .ultramax, .goldenHour, .contaxT2, .kodakVR,
-             .dazzClassic, .sepiaViejo, .g7x, .digitalFlash:
+             .dazzClassic, .sepiaViejo, .g7x, .digitalFlash, .flash90s:
             return .dazz
 
         case .portra, .warmFlash, .yashicaT4, .riviera92, .tezzaWarm,
@@ -455,7 +470,7 @@ enum FilterPreset: String, CaseIterable, Identifiable, Codable {
 
         // ---- frias y digitales ----
         case .vhs, .tealNight, .cinestill, .cinestill50d, .oceanFade,
-             .cinemaTeal:
+             .cinemaTeal, .cine35, .prequelNight:
             return .noventa
 
         case .y2kDigi, .chatarraCCD, .d3d, .jackboys, .powerShot, .cyberShot,
@@ -605,6 +620,11 @@ enum FilterPreset: String, CaseIterable, Identifiable, Codable {
         case .g7x: return 2014
         case .digitalFlash: return 1998
         case .tezza99: return 1999
+
+        // ---- looks de los posts ----
+        case .cine35: return 1996
+        case .prequelNight: return 2025
+        case .flash90s: return 1994
         }
     }
 

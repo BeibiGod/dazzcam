@@ -30,6 +30,10 @@ struct AjusteFoto {
     var flash: CGFloat = 0
     /// Nitidez extra para las camaras que se ven limpias.
     var nitidez: CGFloat = 0
+    /// Virado dividido: cuanto color se suma a los pixeles oscuros y cuanto a
+    /// los claros, en [rojo, verde, azul] de -1 a 1. nil = sin virado.
+    var tinteSombras: [CGFloat]? = nil
+    var tinteLuces: [CGFloat]? = nil
 }
 
 /// Lo que el usuario puede mover con los dedos. nil = lo que trae la camara.
@@ -377,6 +381,38 @@ enum FilterEngine {
         }
 
         return salida
+    }
+
+    /// Virado dividido: los pixeles oscuros reciben el color de sombras y los
+    /// claros el de luces, con un cambio suave segun su luminancia.
+    private static func virado(
+        _ imagen: CIImage,
+        sombras: [CGFloat],
+        luces: [CGFloat]
+    ) -> CIImage {
+        let fuente = """
+        kernel vec4 splitTone(sampler image, vec3 sombra, vec3 luz) {
+            vec4 c = sample(image, destCoord());
+            float lum = dot(c.rgb, vec3(0.299, 0.587, 0.114));
+            float tS = clamp((lum - 0.05) / 0.50, 0.0, 1.0);
+            float wS = 1.0 - (tS * tS * (3.0 - 2.0 * tS));
+            float tL = clamp((lum - 0.45) / 0.50, 0.0, 1.0);
+            float wL = tL * tL * (3.0 - 2.0 * tL);
+            vec3 r = c.rgb + sombra * wS + luz * wL;
+            return vec4(clamp(r, 0.0, 1.0), c.a);
+        }
+        """
+
+        guard let nucleo = CIColorKernel(source: fuente) else { return imagen }
+        return nucleo.apply(
+            extent: imagen.extent,
+            roiCallback: { _, rect in rect },
+            arguments: [
+                imagen,
+                CIVector(x: sombras[0], y: sombras[1], z: sombras[2]),
+                CIVector(x: luces[0], y: luces[1], z: luces[2])
+            ]
+        )?.cropped(to: imagen.extent) ?? imagen
     }
 
     /// Motas de polvo: puntos blancos dispersos, azar por coordenada.
@@ -924,6 +960,43 @@ enum FilterEngine {
             a.curva = [0.03, 0.25, 0.51, 0.8, 0.98]
             a.grano = 0.17; a.vineta = 0.3
             a.halacion = 0.16; a.aberracion = 0.4; a.suavidad = 0.16
+
+        // ---- v1.25.62: looks de los posts ----
+        case .cine35:
+            // Cine 35mm: negativo de pelicula de cine. Cielo verdiazul,
+            // chispas ambar, grano grueso y halacion en lo que brilla.
+            a.temperatura = 6300; a.tinte = -3; a.saturacion = 1.08
+            a.contraste = 1.05; a.brillo = 0.0
+            a.curva = [0.035, 0.255, 0.5, 0.765, 0.985]
+            a.desvanecido = 0.02
+            a.halacion = 0.38; a.suavidad = 0.08
+            a.grano = 0.2; a.vineta = 0.4
+            a.tinteSombras = [-0.012, 0.008, 0.03]
+            a.tinteLuces = [0.032, 0.01, -0.024]
+
+        case .prequelNight:
+            // Noche de neon: todo se va al cian, las luces revientan con
+            // bloom y los negros quedan azulados.
+            a.temperatura = 5450; a.tinte = -12; a.saturacion = 1.3
+            a.contraste = 1.03; a.brillo = -0.008
+            a.curva = [0.03, 0.245, 0.51, 0.79, 0.99]
+            a.desvanecido = 0.01
+            a.halacion = 0.55; a.suavidad = 0.08
+            a.grano = 0.1; a.vineta = 0.26
+            a.tinteSombras = [0.0, 0.016, 0.024]
+            a.tinteLuces = [-0.01, 0.004, 0.008]
+
+        case .flash90s:
+            // Flash de compacta noventera: tungsteno amarillo, sombras
+            // oliva levantadas, grano grueso y luces con halacion.
+            a.temperatura = 7300; a.tinte = 0; a.saturacion = 1.12
+            a.contraste = 1.0; a.brillo = 0.012
+            a.curva = [0.045, 0.255, 0.5, 0.775, 0.975]
+            a.desvanecido = 0.012
+            a.flash = 0.24; a.halacion = 0.3; a.suavidad = 0.12
+            a.grano = 0.22; a.vineta = 0.42
+            a.tinteSombras = [0.01, 0.014, -0.012]
+            a.tinteLuces = [0.022, 0.01, -0.016]
         }
 
         // Rayones de pelicula: apagados por defecto. Se suben a mano en el
@@ -1022,6 +1095,14 @@ enum FilterEngine {
             f.point3 = CGPoint(x: 0.75, y: puntos[3])
             f.point4 = CGPoint(x: 1, y: puntos[4])
             if let salida = f.outputImage { actual = salida }
+        }
+
+        // 2a2. virado dividido: un color para las sombras y otro para las
+        //      luces. Da sombra fria y luz calida a la vez, cosa que un solo
+        //      balance de blancos no puede.
+        if let sombras = a.tinteSombras, let luces = a.tinteLuces,
+           sombras.count == 3, luces.count == 3 {
+            actual = virado(actual, sombras: sombras, luces: luces)
         }
 
         // 2b. flash directo: el centro se ilumina y las orillas se caen.
